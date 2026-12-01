@@ -94,7 +94,8 @@ window.GHO = (function () {
     const note = String(r.segnalazioni || '').split(/\n+/).map((x) => x.replace(/^\s*[-•*·]+\s*/, '').trim()).filter(Boolean);
     // blocchi staccati da una riga vuota: intestazione · lavoro · materiale · annotazioni
     return [
-      [giorno.charAt(0).toUpperCase() + giorno.slice(1), r.cliente, r.citta].filter(Boolean).join(' - ') + '\n' + riga2,
+      // più giorni: in testa solo cliente e città (i giorni sono nelle righe sotto)
+      (piu ? [r.cliente, r.citta] : [giorno.charAt(0).toUpperCase() + giorno.slice(1), r.cliente, r.citta]).filter(Boolean).join(' - ') + '\n' + riga2,
       `${r.gru ? 'GRU ' + r.gru + ': ' : ''}${r.descrizione || ''}`.trim(),
       mat.length ? 'Materiale usato: ' + mat.join('; ') : '',
       note.length ? 'Annotazioni:\n' + note.map((x) => '• ' + x).join('\n') : ''

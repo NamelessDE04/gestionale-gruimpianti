@@ -95,12 +95,17 @@ window.CABT = (function () {
 
   // ---------- esecuzione del test: check list tutta su una pagina ----------
   const puoTest = () => UT.puo('cablaggio.test') && !UT.solaLettura();
-  function esegui(el, S, s) {
+  // prec = collaudo già salvato da modificare: si riapre con le sue voci, i suoi giudizi e i suoi dati di targa
+  function esegui(el, S, s, prec) {
     const ib = (s.blocchi || []).find((b) => b.tipo === 'inv'), base = ib ? ib.righe : null, noteInv = ib ? ib.note || '' : null;
-    const tb = (s.blocchi || []).find((b) => b.tipo === 'test'), voci = (tb ? tb.voci : nuovo().voci).filter((v) => String(v.testo || '').trim());
+    const tb = (s.blocchi || []).find((b) => b.tipo === 'test');
+    const voci = prec ? (prec.voci || []).map((v) => ({ testo: v.testo, inv: v.inv, mot: v.mot || '' })) : (tb ? tb.voci : nuovo().voci).filter((v) => String(v.testo || '').trim());
     const io = UT.attuale(), R = { cliente: '', matricola: '', note: '', esiti: voci.map(() => ''), noteV: voci.map(() => ''), motori: Object.fromEntries(MOTORI.map(([k]) => [k, motVuoto(k)])) };
+    if (prec) Object.assign(R, { cliente: prec.cliente || '', matricola: prec.matricola || '', note: prec.note || '', esiti: (prec.voci || []).map((v) => v.esito || ''), noteV: (prec.voci || []).map((v) => v.nota || ''),
+      motori: Object.fromEntries(MOTORI.map(([k]) => [k, { ...motVuoto(k), ...((prec.motori || {})[k] || {}) }])) });
+    const esci = prec ? `#/gho/collaudi/${prec.id}` : `#/cablaggio/s/${s.id}`;
     const aperti = new Set(), chiusi = new Set();   // chiusi = schede parametri chiuse a mano (non si riaprono da sole)
-    let sporco = false, fase = 'targa';
+    let sporco = false, fase = prec ? 'lista' : 'targa';
     App.proteggi(() => sporco);
     const targaHtml = (riass) => MOTORI.map(([k, nome]) => `<div class="ct-mot"><h3>${nome}</h3><div class="ct-mc">${CAMPI(k).map(([c, l, u]) =>
       riass ? `<span><small>${l}</small><b>${esc(R.motori[k][c] || '—')} ${R.motori[k][c] ? u : ''}</b></span>` : `<label>${l} [${u}]<input data-mt="${k}.${c}" value="${esc(R.motori[k][c])}" inputmode="${c === 'n' ? 'numeric' : 'decimal'}" autocomplete="off"></label>`).join('')}</div></div>`).join('');
@@ -109,7 +114,7 @@ window.CABT = (function () {
       el.innerHTML = `<section class="ct"><div class="card ct-testa"><h1>Test gru · ${esc(s.nome || '')} ${info('Prima di iniziare scrivi i dati di targa dei 3 motori. Servono per parametrizzare gli inverter: P00.00 = quanti motori, P02.01 = kW (sommati se 2 motori), P02.02 Hz, P02.03 giri, P02.04 V, P02.05 corrente (sommata se 2 motori). Se un motore non c\'è lascia vuoto.')}</h1>
           <p class="muted small">Passo 1 di 2 · dati di targa dei motori</p></div>
         <div class="ct-targa">${targaHtml(false)}</div>
-        <div class="card"><div class="azioni-form"><a class="btn ghost" href="#/cablaggio/s/${s.id}">Annulla</a><span class="grow"></span><button type="button" class="btn" id="ctAvanti">Inizia la check list ▶</button></div></div></section>`;
+        <div class="card"><div class="azioni-form"><a class="btn ghost" href="${esci}">Annulla</a><span class="grow"></span><button type="button" class="btn" id="ctAvanti">Inizia la check list ▶</button></div></div></section>`;
       el.querySelectorAll('[data-mt]').forEach((x) => (x.oninput = () => { const [k, c] = x.dataset.mt.split('.'); x.value = x.value.replace(c === 'n' ? /[^0-9]/g : /[^0-9.,]/g, ''); R.motori[k][c] = x.value; sporco = true; }));
       el.querySelector('#ctAvanti').onclick = () => { fase = 'lista'; App.passoInterno?.(); disegna(); scrollTo(0, 0); };
       el.querySelector('[data-mt]')?.focus({ preventScroll: true });
@@ -122,9 +127,9 @@ window.CABT = (function () {
       const fatti = R.esiti.filter(Boolean).length;
       el.innerHTML = `
         <section class="ct">
-          <div class="card ct-testa"><h1>Test gru · ${esc(s.nome || '')} ${info('Rispondi a tutte le voci: ✔ fatto / ok, ✘ non va. Sulle voci con ⚙ trovi la linea guida dei parametri inverter GD20 e GD28 e puoi segnare «inverter non presente». Alla fine salva: la check list va in GHO ELIGIO › Collaudi.')}</h1>
+          <div class="card ct-testa"><h1>${prec ? 'Modifica collaudo' : 'Test gru'} · ${esc(s.nome || '')} ${info('Rispondi a tutte le voci: ✔ fatto / ok, ✘ non va. Sulle voci con ⚙ trovi la linea guida dei parametri inverter GD20 e GD28 e puoi segnare «inverter non presente». Alla fine salva: la check list va in GHO ELIGIO › Collaudi.')}</h1>
             <div class="ct-campi"><label>Cliente / commessa<input id="ctCli" value="${esc(R.cliente)}" autocomplete="off"></label><label>Matricola gru<input id="ctMat" value="${esc(R.matricola)}" autocomplete="off"></label></div>
-            <p class="muted small">${fmt(UI.oggi())} · tecnico ${esc(UT.breve(io))} · <b>${fatti}/${voci.length}</b> voci fatte</p></div>
+            <p class="muted small">${prec ? fmt((prec.data || '').slice(0, 10)) + ' · tecnico ' + esc(prec.tecnico || '—') : fmt(UI.oggi()) + ' · tecnico ' + esc(UT.breve(io))} · <b>${fatti}/${voci.length}</b> voci fatte</p></div>
           <div class="card ct-targa ct-riass"><div class="ct-rh"><b>Dati di targa motori</b><button type="button" class="btn ghost small" id="ctTarga">✏️ Modifica</button></div>${targaHtml(true)}</div>
           <ol class="ct-lista">${voci.map((v, k) => { const r = R.esiti[k]; return `<li class="ct-v ${r ? 'ct-es' + r : ''}">
               <div class="ct-vt"><span class="ct-n">${k + 1}</span><span class="ct-txt">${esc(String(v.testo).toUpperCase())}</span></div>
@@ -137,7 +142,7 @@ window.CABT = (function () {
             </li>`; }).join('')}</ol>
           <div class="card"><label class="ct-nota">Note<textarea id="ctNote" rows="3">${esc(R.note)}</textarea></label>
             ${io?.firma ? `<div class="ct-firma"><span class="muted small">Firma del tecnico</span><img src="${io.firma}" alt="Firma"></div>` : '<p class="muted small">Non hai la firma salvata nel profilo: il collaudo viene salvato col tuo nome.</p>'}
-            <div class="azioni-form"><a class="btn ghost" href="#/cablaggio/s/${s.id}">Annulla</a><span class="grow"></span><button type="button" class="btn" id="ctSalva">💾 Salva collaudo</button></div></div>
+            <div class="azioni-form"><a class="btn ghost" href="${esci}">Annulla</a><span class="grow"></span><button type="button" class="btn" id="ctSalva">💾 Salva collaudo</button></div></div>
         </section>`;
       const inp = (id, k) => { const x = el.querySelector(id); x.oninput = () => { R[k] = id === '#ctNote' ? x.value : x.value.toUpperCase(); if (id !== '#ctNote') { const p = x.selectionStart; x.value = R[k]; x.setSelectionRange(p, p); } sporco = true; }; };
       inp('#ctCli', 'cliente'); inp('#ctMat', 'matricola'); inp('#ctNote', 'note');
@@ -150,19 +155,22 @@ window.CABT = (function () {
         const manca = R.esiti.filter((e) => !e).length;
         if (manca && !UI.conferma(`Mancano ${manca} voci senza risposta.\n\nSalvare lo stesso il collaudo come incompleto?`)) return;
         const esiti = R.esiti.slice(), nx = esiti.filter((e) => e === 'x').length;
-        const doc = { id: uid(), tipo: 'checklist', nome: `Collaudo ${s.nome || ''} ${R.matricola || ''}`.trim(), schedaId: s.id, schedaNome: s.nome || '',
+        const doc = { id: prec ? prec.id : uid(), tipo: 'checklist', nome: `Collaudo ${s.nome || ''} ${R.matricola || ''}`.trim(), schedaId: s.id, schedaNome: s.nome || '',
           cliente: R.cliente.trim(), matricola: R.matricola.trim(), note: R.note.trim(), motori: JSON.parse(JSON.stringify(R.motori)),
           voci: voci.map((v, k) => ({ testo: String(v.testo).toUpperCase(), inv: !!motoreDi(v), mot: motoreDi(v), esito: esiti[k], nota: R.noteV[k].trim() })),
           // fogli dei parametri inverter (uno per inverter presente), salvati così come calcolati
           inverter: voci.map((v, k) => [v, k]).filter(([v, k]) => motoreDi(v) && esiti[k] !== 'np').map(([v, k]) => ({ voce: k + 1, mot: motoreDi(v), testo: String(v.testo).toUpperCase(), esito: esiti[k], dati: { ...R.motori[motoreDi(v)] }, righe: parametri(motoreDi(v), R.motori[motoreDi(v)], base), note: noteDi(noteInv).filter((t) => !/^\*\s/.test(t)) })),
           esiti, completo: !manca && !nx, nonSuperato: nx > 0, data: new Date().toISOString(), tecnicoId: io?.id || '', tecnico: UT.breve(io), firma: io?.firma || null };
+        // modifica: restano data, tecnico e firma di chi l'ha fatto; si segna chi l'ha cambiato
+        if (prec) Object.assign(doc, { schedaId: prec.schedaId || doc.schedaId, schedaNome: prec.schedaNome || doc.schedaNome, data: prec.data, tecnicoId: prec.tecnicoId || '', tecnico: prec.tecnico || '', firma: prec.firma || null,
+          modificatoIl: new Date().toISOString(), modificatoDa: UT.breve(io) });
         try { await UI.salva('collaudi', doc); } catch (e) { return; }
-        sporco = false; UT.registra?.('crea', 'Collaudo ' + doc.nome); UI.toast('Collaudo salvato in GHO › Collaudi', 'ok');
+        sporco = false; UT.registra?.(prec ? 'modifica' : 'crea', 'Collaudo ' + doc.nome); UI.toast(prec ? 'Collaudo modificato' : 'Collaudo salvato in GHO › Collaudi', 'ok');
         location.hash = '#/gho/collaudi/' + doc.id;
       };
     };
     disegna();
-    return { titolo: 'Test gru', indietro: `#/cablaggio/s/${s.id}`, live: false };
+    return { titolo: prec ? 'Modifica collaudo' : 'Test gru', indietro: esci, live: false };
   }
 
   // ---------- GHO › Collaudi ----------
@@ -201,7 +209,8 @@ window.CABT = (function () {
         <div class="cbs-azioni no-print">
           ${UT.puo('stampa') ? '<button type="button" class="btn ghost" id="ctPrint">🖨 Stampa</button>' : ''}
           ${c.schedaId ? `<a class="btn ghost" href="#/cablaggio/s/${c.schedaId}">Scheda di cablaggio</a>` : ''}
-          ${UT.puo('cablaggio.modifica') && !UT.solaLettura() ? '<button type="button" class="btn ghost danger" id="ctDel">🗑 Elimina</button>' : ''}</div>
+          ${puoTest() && c.tipo === 'checklist' ? `<a class="btn ghost" href="#/gho/collaudi/${c.id}/modifica">✏️ Modifica</a>` : ''}
+          ${(puoTest() || UT.puo('cablaggio.modifica')) && !UT.solaLettura() ? '<button type="button" class="btn ghost danger" id="ctDel">🗑 Elimina</button>' : ''}</div>
         <div class="ct-foglio">
           <div class="ct-fh"><img src="img/logo-grande.png" alt="Gru Impianti"><div><h1>RAPPORTO DI COLLAUDO</h1><p>Check list test gru</p></div></div>
           <table class="ct-dati"><tr><th>Cliente / commessa</th><td>${esc(c.cliente || '—')}</td><th>Matricola gru</th><td>${esc(c.matricola || '—')}</td></tr>
@@ -213,7 +222,7 @@ window.CABT = (function () {
           <table class="ct-voci"><thead><tr><th>N.</th><th>Voce</th><th>Esito</th></tr></thead><tbody>
             ${(c.voci || []).map((v, k) => `<tr class="ct-r-${v.esito || 'no'}"><td>${k + 1}</td><td>${esc(v.testo)}${v.nota ? `<small>${esc(v.nota)}</small>` : ''}</td><td class="es">${V[v.esito || '']}</td></tr>`).join('')}</tbody></table>
           ${c.note ? `<div class="ct-dnote"><b>Note</b><p>${esc(c.note).replace(/\n/g, '<br>')}</p></div>` : ''}
-          <div class="ct-ff"><div><span>Tecnico</span><b>${esc(c.tecnico || '—')}</b></div><div class="ct-ffirma"><span>Firma</span>${c.firma ? `<img src="${c.firma}" alt="Firma">` : ''}</div></div>
+          <div class="ct-ff"><div><span>Tecnico</span><b>${esc(c.tecnico || '—')}</b>${c.modificatoIl ? `<span class="no-print">modificato da ${esc(c.modificatoDa || '—')} il ${fmt(c.modificatoIl.slice(0, 10))}</span>` : ''}</div><div class="ct-ffirma"><span>Firma</span>${c.firma ? `<img src="${c.firma}" alt="Firma">` : ''}</div></div>
         </div>
         ${(c.inverter || []).map((iv, q) => `<div class="ct-foglio ct-fpar">
           <div class="ct-fh"><img src="img/logo-grande.png" alt="Gru Impianti"><div><h1>PARAMETRI INVERTER ${esc(NOME_MOT[iv.mot].replace('Motore ', '').toUpperCase())}</h1><p>Rapporto di collaudo · ${esc(c.cliente || '')}${c.matricola ? ' · matr. ' + esc(c.matricola) : ''} · ${fmt((c.data || '').slice(0, 10))} · pagina ${q + 2} di ${(c.inverter || []).length + 1}</p></div></div>
@@ -231,6 +240,14 @@ window.CABT = (function () {
     return { titolo: 'Collaudo', indietro: '#/gho/collaudi', live: true };
   }
 
-  function route(el, S, parti) { return parti[2] ? dettaglio(el, S, parti[2]) : elenco(el, S); }
+  function route(el, S, parti) {
+    if (parti[2] && parti[3] === 'modifica') {
+      const c = S.collaudi.find((x) => x.id === parti[2]);
+      if (!c || c.tipo !== 'checklist' || !puoTest()) { location.hash = '#/gho/collaudi' + (c ? '/' + c.id : ''); return null; }
+      const sc = S.impostazioni.find((d) => d.id === c.schedaId) || { id: c.schedaId || '', nome: c.schedaNome || '', blocchi: [] };
+      return esegui(el, S, sc, c);
+    }
+    return parti[2] ? dettaglio(el, S, parti[2]) : elenco(el, S);
+  }
   return { nuovo, nuovoInv, invHtml, bloccoHtml, lega, esegui, puoTest, route, paramHtml, parametri };
 })();
