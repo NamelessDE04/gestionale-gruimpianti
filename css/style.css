@@ -2236,3 +2236,12 @@ a.ct-riga { text-decoration: none; color: inherit; }
 /* casetta per tornare alla home, accanto alla freccia indietro */
 .topbar .back.casa { display: inline-grid; place-items: center; text-decoration: none; font-size: 26px; padding-bottom: 2px; }
 .topbar .back.casa[hidden] { display: none; }
+/* GHO: ogni giorno con le sue persone, i suoi mezzi e il suo materiale */
+.gho-g { display: flex; flex-direction: column; gap: 8px; }
+.gho-g.gho-gpiu { border: 2px solid #c9d3e0; border-radius: 14px; padding: 12px; margin-bottom: 14px; background: #f8fafc; }
+.gho-gh { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.gho-gh b { font-size: 1.05rem; color: var(--navy); }
+.gho-sub { font-size: .95rem; margin: 10px 0 2px; color: var(--navy); display: flex; align-items: center; gap: 6px; }
+.gho-g > .btn.small { align-self: flex-start; }
+.gho-g .gho-calc { margin: 0; }
+#gAddG { margin: 4px 0 6px; }

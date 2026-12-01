@@ -22,33 +22,45 @@ window.GHO = (function () {
   // Gli interventi vecchi (un giorno, un mezzo) hanno i dati nei campi singoli: li leggo come un giorno e un mezzo.
   const giorniDi = (r) => (r.giorni?.length ? r.giorni : [{ data: r.data, mattDa: r.mattDa, mattA: r.mattA, pomDa: r.pomDa, pomA: r.pomA, viaggio: r.viaggio || 0 }]);
   const mezziDi = (r) => (r.mezzi?.length ? r.mezzi : [{ mezzo: r.mezzo === 'loro' ? 'loro' : 'nostro', mezzoId: r.mezzoId || '', km: r.km || '' }]);
+  // ogni giorno ha le sue persone, i suoi mezzi (con i km) e il suo materiale.
+  // Interventi vecchi: persone uguali per tutti i giorni, mezzi e materiale tutti sul primo giorno.
+  const persG = (r, g) => g.persone || r.persone || [];
+  const mezziG = (r, g, i) => (g.mezzi ? g.mezzi : i === 0 ? mezziDi(r) : []);
+  const matG = (r, g, i) => (g.materiali ? g.materiali : i === 0 ? r.materiali || [] : []);
+  const mezziTutti = (r) => giorniDi(r).flatMap((g, i) => mezziG(r, g, i));
+  const matTutti = (r) => giorniDi(r).flatMap((g, i) => matG(r, g, i));
+  const persTutte = (r) => [...new Set(giorniDi(r).flatMap((g) => persG(r, g)))];
   const nostro = (m) => m.mezzo !== 'loro';
-  const kmNostri = (r) => mezziDi(r).filter(nostro).reduce((t, m) => t + num(m.km), 0);
-  const kmLoro = (r) => mezziDi(r).filter((m) => !nostro(m)).reduce((t, m) => t + num(m.km), 0);
+  const kmNostri = (r) => mezziTutti(r).filter(nostro).reduce((t, m) => t + num(m.km), 0);
+  const kmLoro = (r) => mezziTutti(r).filter((m) => !nostro(m)).reduce((t, m) => t + num(m.km), 0);
   const kmTot = (r) => kmNostri(r) + kmLoro(r);
-  const nostroMezzo = (r) => mezziDi(r).some(nostro);
+  const nostroMezzo = (r) => mezziTutti(r).some(nostro);
   const lavoroG = (g) => durata(g.mattDa, g.mattA) + durata(g.pomDa, g.pomA);
   const lavoro = (r) => giorniDi(r).reduce((t, g) => t + lavoroG(g), 0);
   const viaggioTot = (r) => giorniDi(r).reduce((t, g) => t + (g.viaggio || 0), 0);
-  const nPers = (r) => (r.persone || []).length || 1;
-  const oreUomo = (r) => (lavoro(r) + viaggioTot(r)) * nPers(r);   // (ore lavorate + viaggio) × persone
+  const nPersG = (r, g) => persG(r, g).length || 1;
+  const nPers = (r) => persTutte(r).length || 1;
+  // ore × persone, giorno per giorno (ogni giorno può avere persone diverse)
+  const lavUomo = (r) => giorniDi(r).reduce((t, g) => t + lavoroG(g) * nPersG(r, g), 0);
+  const viaUomo = (r) => giorniDi(r).reduce((t, g) => t + (g.viaggio || 0) * nPersG(r, g), 0);
+  const oreUomo = (r) => lavUomo(r) + viaUomo(r);   // (ore lavorate + viaggio) × persone
   const costoKm = (r) => kmNostri(r) * EURO_KM;
   const piattNostre = (r) => (r.piattaforme || []).filter((p) => p.nostra);
   const orePiattNostre = (r) => piattNostre(r).reduce((t, p) => t + num(p.ore) * (num(p.qta) || 1), 0);
   const costoPiatt = (r) => orePiattNostre(r) * EURO_ORA_PIATT;
-  const matNostri = (r) => (r.materiali || []).filter((m) => m.nostro);
+  const matNostri = (r) => matTutti(r).filter((m) => m.nostro);
   const senzaPrezzo = (m) => m.nostro && (m.prezzo == null || String(m.prezzo).trim() === '');
   const costoMat = (r) => matNostri(r).reduce((t, m) => t + num(m.prezzo) * (num(m.qta) || 1), 0);
   const costoTot = (r) => costoKm(r) + costoPiatt(r) + costoMat(r);
   // chi vede i soldi nel GHO (prezzi materiale, spese, totali): funzione «gho.prezzi» in Gestione utenti
   const vp = () => UT.puo('gho.prezzi');
   const puoPrezzi = () => vp() && UT.puo('gho.prezzi.modifica');   // scrivere i prezzi del materiale
-  const daPrezzare = (S) => (S.oreGho || []).filter((r) => (r.materiali || []).some(senzaPrezzo));
-  const badge = (S) => { if (!puoPrezzi()) return ''; const n = daPrezzare(S).reduce((t, r) => t + r.materiali.filter(senzaPrezzo).length, 0); return n ? `${n} ${n === 1 ? 'prezzo' : 'prezzi'} da controllare` : ''; };
+  const daPrezzare = (S) => (S.oreGho || []).filter((r) => matTutti(r).some(senzaPrezzo));
+  const badge = (S) => { if (!puoPrezzi()) return ''; const n = daPrezzare(S).reduce((t, r) => t + matTutti(r).filter(senzaPrezzo).length, 0); return n ? `${n} ${n === 1 ? 'prezzo' : 'prezzi'} da controllare` : ''; };
 
   const utente = (S, id) => S.utenti.find((u) => u.id === id);
-  const nomiPers = (S, r) => (r.persone || []).map((id) => UT.breve(utente(S, id)) || '?');
-  const siglePers = (S, r) => (r.persone || []).map((id) => UT.sigla(utente(S, id)) || '?');
+  const nomiPers = (S, r) => persTutte(r).map((id) => UT.breve(utente(S, id)) || '?');
+  const siglePers = (S, r, g) => (g ? persG(r, g) : persTutte(r)).map((id) => UT.sigla(utente(S, id)) || '?');
   const mezzoDi = (S, id) => (S.mezzi || []).find((m) => m.id === id);
   const meseDi = (r) => (r.data || '').slice(0, 7);
   const nomeMese = (m) => { const [y, mm] = m.split('-'); return `${MESI[+mm - 1]} ${y}`; };
@@ -71,12 +83,13 @@ window.GHO = (function () {
       return `${n} ${pl ? 'piattaforme' : 'piattaforma'} ${p.nostra ? (pl ? 'nostre' : 'nostra') : (pl ? 'vostre' : 'vostra')}${num(p.ore) ? ` - ${String(num(p.ore)).replace('.', ',')} h utilizzo${pl ? ' cad.' : ''}` : ''}`;
     });
     // km: uno per mezzo (es. «64 km + 30 km (mezzo loro)»)
-    const km = mezziDi(r).filter((m) => num(m.km)).map((m) => `${m.km} km${nostro(m) ? '' : ' (mezzo vostro)'}`).join(' + ');
+    const kmTxt = (ms) => ms.filter((m) => num(m.km)).map((m) => `${m.km} km${nostro(m) ? '' : ' (mezzo vostro)'}`).join(' + ');
+    const persTxt = (n) => `${n} ${n === 1 ? 'persona' : 'persone'}`;
     const orariTxt = (g) => orariG(g).join(' e ') + (g.viaggio ? ` + ${oreTesto(g.viaggio)} di viaggio` : '');
-    // più giorni: una riga per giorno con i suoi orari, poi km, persone e piattaforme
-    const riga2 = (piu ? gg.map((g) => `${nomeG(g.data)}: ${orariTxt(g)}`).join('\n') + '\n' : '') + [piu ? '' : orariTxt(gg[0]),
-      km, `${np} ${np === 1 ? 'persona' : 'persone'}`].filter(Boolean).join(' - ') + piatt.map((x) => ' + ' + x).join('');
-    const mat = (r.materiali || []).filter((m) => m.descrizione || m.codice).map((m) => `${m.qta ? m.qta + ' x ' : ''}${[m.codice, m.descrizione].filter(Boolean).join(' ')}${m.nostro && !vp() ? ' (di nostra fornitura)' : ''}${m.nostro && vp() ? ` (di nostra fornitura, ${senzaPrezzo(m) ? 'prezzo da definire' : ((num(m.qta) || 1) > 1 ? euro(num(m.prezzo)) + ' cad., totale ' + euro(num(m.prezzo) * num(m.qta)) : euro(num(m.prezzo)))})` : ''}`);
+    // più giorni: una riga per giorno con i suoi orari, km e persone; poi le piattaforme
+    const riga2 = piu ? gg.map((g, i) => `${nomeG(g.data)}: ${[orariTxt(g), kmTxt(mezziG(r, g, i)), persTxt(nPersG(r, g))].filter(Boolean).join(' - ')}`).join('\n') + (piatt.length ? '\n' + piatt.map((x) => '+ ' + x).join(' ') : '')
+      : [orariTxt(gg[0]), kmTxt(mezziG(r, gg[0], 0)), persTxt(np)].filter(Boolean).join(' - ') + piatt.map((x) => ' + ' + x).join('');
+    const mat = matTutti(r).filter((m) => m.descrizione || m.codice).map((m) => `${m.qta ? m.qta + ' x ' : ''}${[m.codice, m.descrizione].filter(Boolean).join(' ')}${m.nostro && !vp() ? ' (di nostra fornitura)' : ''}${m.nostro && vp() ? ` (di nostra fornitura, ${senzaPrezzo(m) ? 'prezzo da definire' : ((num(m.qta) || 1) > 1 ? euro(num(m.prezzo)) + ' cad., totale ' + euro(num(m.prezzo) * num(m.qta)) : euro(num(m.prezzo)))})` : ''}`);
     // annotazioni in elenco puntato: una per riga (le righe vuote e i trattini/pallini già scritti si tolgono)
     const note = String(r.segnalazioni || '').split(/\n+/).map((x) => x.replace(/^\s*[-•*·]+\s*/, '').trim()).filter(Boolean);
     // blocchi staccati da una riga vuota: intestazione · lavoro · materiale · annotazioni
@@ -171,7 +184,7 @@ window.GHO = (function () {
     const leggi = UT.solaLettura();
     el.innerHTML = `
       <section class="sg sg2 gho">
-        ${prezzi.length ? `<div class="avviso-m st-b-scadenza gho-prezzi"><span class="av-ico">💶</span><span class="grow"><b>Materiale nostro senza prezzo: ${prezzi.reduce((t, r) => t + r.materiali.filter(senzaPrezzo).length, 0)}</b>
+        ${prezzi.length ? `<div class="avviso-m st-b-scadenza gho-prezzi"><span class="av-ico">💶</span><span class="grow"><b>Materiale nostro senza prezzo: ${prezzi.reduce((t, r) => t + matTutti(r).filter(senzaPrezzo).length, 0)}</b>
           <span>${prezzi.slice(0, 4).map((r) => `<a class="link" href="#/gho/ore/${r.id}">${fmt(r.data)} ${esc(r.cliente || '')}</a>`).join(' · ')}${prezzi.length > 4 ? ' …' : ''}</span></span></div>` : ''}
         <div class="card sg2-testa">
           <div class="grow"><h1>Registro ore</h1><p class="muted small">${righe.length} ${righe.length === 1 ? 'intervento' : 'interventi'} · ${hm(tot.uomo)} ore · ${tot.km} km${vedeSoldi ? ' · ' + euro(tot.costo) + ' di spese' : ''}
@@ -185,7 +198,7 @@ window.GHO = (function () {
             <a class="gho-apri" href="#/gho/ore/${r.id}">
               <span class="n ap-data">${esc(fmt(r.data).replace(/\/(\d\d)(\d\d)$/, '/$2'))}${giorniDi(r).length > 1 ? `<small class="gho-ng">+${giorniDi(r).length - 1} ${giorniDi(r).length === 2 ? 'giorno' : 'giorni'}</small>` : ''}</span>
               <span class="d">${esc([r.cliente, r.citta].filter(Boolean).join(' · '))}${r.gru ? ` <small class="muted">gru ${esc(r.gru)}</small>` : ''}
-                <small>${giorniDi(r).length > 1 ? `${giorniDi(r).length} giorni, fino al ${esc(ggmm(giorniDi(r).slice(-1)[0].data))}` : esc(orari(r).join(' e '))}${viaggioTot(r) ? ' + viaggio ' + oreTesto(viaggioTot(r)) : ''} · ${esc(nomiPers(S, r).join(', '))}${puoPrezzi() && (r.materiali || []).some(senzaPrezzo) ? ' · <b class="txt-ko">prezzo da mettere</b>' : ''}</small></span>
+                <small>${giorniDi(r).length > 1 ? `${giorniDi(r).length} giorni, fino al ${esc(ggmm(giorniDi(r).slice(-1)[0].data))}` : esc(orari(r).join(' e '))}${viaggioTot(r) ? ' + viaggio ' + oreTesto(viaggioTot(r)) : ''} · ${esc(nomiPers(S, r).join(', '))}${puoPrezzi() && matTutti(r).some(senzaPrezzo) ? ' · <b class="txt-ko">prezzo da mettere</b>' : ''}</small></span>
               <span class="gho-ore">${hm(oreUomo(r))}</span></a>
             <button type="button" class="btn ghost small gho-wabtn" data-wa="${r.id}" aria-label="Messaggio WhatsApp${r.waInviato ? ' (già inviato)' : ''}">${iconaWa(S, r)}</button>
           </div>`).join('')}</div>` : `<p class="nessuno">Nessun intervento a ${nomeMese(mese)}.</p>`}
@@ -195,19 +208,57 @@ window.GHO = (function () {
   }
 
   // ================= INTERVENTO =================
+  // ogni giorno ha i suoi orari, il suo viaggio, le sue persone, i suoi mezzi (con i km) e il suo materiale
   function form(el, S, id) {
     const orig = id ? (S.oreGho || []).find((x) => x.id === id) : null;
     if (id && !orig) { el.innerHTML = '<p class="nessuno">Intervento non trovato.</p>'; return { titolo: 'Registro ore', indietro: '#/gho/ore' }; }
     const r = orig ? JSON.parse(JSON.stringify(orig)) : { id: uid(), data: oggi(), cliente: '', citta: '', gru: '', descrizione: '', materiali: [], segnalazioni: '',
       mattDa: '', mattA: '', pomDa: '', pomA: '', viaggio: 0, persone: [UT.attuale()?.id].filter(Boolean), km: '', mezzo: 'nostro', mezzoId: '', piattaforme: [] };
-    r.materiali = r.materiali || []; r.piattaforme = r.piattaforme || [];
-    r.giorni = JSON.parse(JSON.stringify(giorniDi(r))); r.mezzi = JSON.parse(JSON.stringify(mezziDi(r)));
+    r.piattaforme = r.piattaforme || [];
+    const cl = (x) => JSON.parse(JSON.stringify(x));
+    r.giorni = cl(giorniDi(r)).map((g, i) => ({ ...g, persone: [...persG(r, g)], mezzi: cl(mezziG(r, g, i)), materiali: cl(matG(r, g, i)) }));
     const tutti = S.oreGho || [];
     const clientiNoti = [...new Set(tutti.map((x) => x.cliente).filter(Boolean))].sort();
     const cittaNote = [...new Set(tutti.map((x) => x.citta).filter(Boolean))].sort();
     const veicoli = (S.mezzi || []).filter((m) => !MEZ.isPiatt(m) && !m.dismesso);
     const piattMie = MEZ.piattaforme(S);
-    const persone = UT.attivi().filter((u) => UT.ruoloDi(u) !== 'ru' || r.persone.includes(u.id));
+    const persone = UT.attivi().filter((u) => UT.ruoloDi(u) !== 'ru' || persTutte(r).includes(u.id));
+    const piu = () => r.giorni.length > 1;
+
+    const mezzoHtml = (m, j, g) => `
+      <div class="ap-tratto gho-mz" data-j="${j}"><div class="ap-tratto-h">
+        <div class="ap-scelte"><button type="button" data-mv="nostro" class="${nostro(m) ? 'on' : ''}">🚐 Nostro mezzo</button><button type="button" data-mv="loro" class="${nostro(m) ? '' : 'on'}">Mezzo loro</button></div>
+        <button type="button" class="btn ghost small danger" data-rmz="${j}" aria-label="Togli mezzo">×</button></div>
+        <div class="due">
+          ${nostro(m) ? `<label>Quale mezzo<select data-z="mezzoId"><option value="">— scegli —</option>${veicoli.map((v) => `<option value="${v.id}" ${v.id === m.mezzoId ? 'selected' : ''}>${esc(MEZ.corto(v))}</option>`).join('')}</select></label>` : '<span></span>'}
+          <label>Km di viaggio<span class="gho-km"><input data-z="km" inputmode="decimal" value="${esc(m.km || '')}"><b data-kmc></b></span></label>
+        </div></div>`;
+    const matHtml = (m, j) => `
+      <div class="ap-tratto gho-m ${m.nostro ? 'nostro' : ''}" data-j="${j}"><div class="ap-tratto-h">
+        <div class="ap-scelte"><button type="button" data-mn="0" class="${m.nostro ? '' : 'on'}">Dato da loro</button><button type="button" data-mn="1" class="${m.nostro ? 'on' : ''}">Messo da noi</button></div>
+        <button type="button" class="btn ghost small danger" data-rmm="${j}">×</button></div>
+        <div class="gho-mat"><label>Codice<input data-k="codice" value="${esc(m.codice || '')}"></label><label class="lungo">Descrizione${m.articoloId ? ' <span class="art-tag">📦 dal magazzino</span>' : ''}<input data-k="descrizione" value="${esc(m.descrizione || '')}" ${m.nostro ? 'placeholder="scrivi per cercare in magazzino"' : ''}></label>
+          <label>Quantità<input data-k="qta" inputmode="decimal" value="${esc(m.qta ?? 1)}"></label>
+          ${m.nostro && puoPrezzi() ? `<label>Prezzo € (al pezzo)<input data-k="prezzo" inputmode="decimal" value="${esc(m.prezzo ?? '')}" placeholder="da vedere"></label>` : ''}</div></div>`;
+    const giornoHtml = (g, i) => `
+      <div class="gho-g${piu() ? ' gho-gpiu' : ''}" data-i="${i}">
+        ${piu() ? `<div class="gho-gh"><b>${i + 1}° giorno</b><button type="button" class="btn ghost small danger" data-rmg="${i}" aria-label="Togli giorno">× Togli giorno</button></div>` : ''}
+        <label class="gho-gdata">Data<input type="date" data-g="data" value="${esc(g.data || '')}"></label>
+        <div class="gr-riga gr-orari gho-orari">
+          <fieldset class="gr-fascia"><legend>Mattina</legend><input type="text" inputmode="numeric" data-g="mattDa" data-ora maxlength="5" placeholder="--:--" autocomplete="off" value="${esc(g.mattDa || '')}"><span>–</span><input type="text" inputmode="numeric" data-g="mattA" data-ora maxlength="5" placeholder="--:--" autocomplete="off" value="${esc(g.mattA || '')}"></fieldset>
+          <fieldset class="gr-fascia"><legend>Pomeriggio</legend><input type="text" inputmode="numeric" data-g="pomDa" data-ora maxlength="5" placeholder="--:--" autocomplete="off" value="${esc(g.pomDa || '')}"><span>–</span><input type="text" inputmode="numeric" data-g="pomA" data-ora maxlength="5" placeholder="--:--" autocomplete="off" value="${esc(g.pomA || '')}"></fieldset>
+          <label>Ore di viaggio<input data-g="viaggio" inputmode="decimal" value="${esc(viaggioTxt(g.viaggio))}" placeholder="es. 1,5"></label>
+        </div>
+        <span class="lab">Persone</span>
+        <div class="chip-tecnici gho-pers">${persone.map((u) => `<button type="button" class="chip-t ${g.persone.includes(u.id) ? 'on' : ''}" data-p="${u.id}">${esc(UT.breve(u))}</button>`).join('')}</div>
+        <p class="gho-calc" data-goc></p>
+        <h3 class="gho-sub">Mezzi e km ${info('Un mezzo per riga, con i suoi km di questo giorno. Se siete andati con due furgoni aggiungi il secondo. I km dei nostri mezzi costano 0,50 € al km; quelli dei mezzi loro non si contano.')}</h3>
+        <div class="gho-mzl">${g.mezzi.map((m, j) => mezzoHtml(m, j, g)).join('')}</div>
+        <button type="button" class="btn ghost small" data-addz>+ Aggiungi mezzo</button>
+        <h3 class="gho-sub">Materiale ${info('Scegli se il materiale l\'hanno dato loro o l\'abbiamo messo noi. Quello nostro va in blu sul foglio e serve il prezzo (al pezzo): se ora non lo sai lascialo vuoto, ti comparirà un promemoria.')}</h3>
+        <div class="gho-ml">${g.materiali.map((m, j) => matHtml(m, j)).join('')}</div>
+        <button type="button" class="btn ghost small" data-addm>+ Aggiungi materiale</button>
+      </div>`;
 
     function disegna() {
       const y = window.scrollY;
@@ -221,33 +272,12 @@ window.GHO = (function () {
           <label>N° gru<input name="gru" value="${esc(r.gru)}"></label></div>
           <label>Descrizione dei lavori svolti<textarea name="descrizione" rows="3">${esc(r.descrizione)}</textarea></label>
 
-          <h2 class="sez-form">Giorni e orari ${info('Scrivi le ore con la tastiera: 0800 o 8 = 08:00. Si arrotondano ai quarti d\'ora. Le ore di viaggio come 1,5 oppure 1:30. Se il lavoro dura più giorni tocca «+ Aggiungi giorno»: ogni giorno ha i suoi orari e il suo viaggio.')}</h2>
-          <div id="gGiorni">${r.giorni.map((g, i) => `
-            <div class="ap-tratto gho-g" data-i="${i}">
-              ${r.giorni.length > 1 ? `<div class="ap-tratto-h"><b>${i + 1}° giorno</b><button type="button" class="btn ghost small danger" data-rmg="${i}" aria-label="Togli giorno">×</button></div>` : ''}
-              <label class="gho-gdata">Data<input type="date" data-g="data" value="${esc(g.data || '')}"></label>
-              <div class="gr-riga gr-orari gho-orari">
-                <fieldset class="gr-fascia"><legend>Mattina</legend><input type="text" inputmode="numeric" data-g="mattDa" data-ora maxlength="5" placeholder="--:--" autocomplete="off" value="${esc(g.mattDa || '')}"><span>–</span><input type="text" inputmode="numeric" data-g="mattA" data-ora maxlength="5" placeholder="--:--" autocomplete="off" value="${esc(g.mattA || '')}"></fieldset>
-                <fieldset class="gr-fascia"><legend>Pomeriggio</legend><input type="text" inputmode="numeric" data-g="pomDa" data-ora maxlength="5" placeholder="--:--" autocomplete="off" value="${esc(g.pomDa || '')}"><span>–</span><input type="text" inputmode="numeric" data-g="pomA" data-ora maxlength="5" placeholder="--:--" autocomplete="off" value="${esc(g.pomA || '')}"></fieldset>
-                <label>Ore di viaggio<input data-g="viaggio" inputmode="decimal" value="${esc(viaggioTxt(g.viaggio))}" placeholder="es. 1,5"></label>
-              </div></div>`).join('')}</div>
-          <button type="button" class="btn ghost small" id="gAddG">+ Aggiungi giorno</button>
-          <span class="lab">Persone</span>
-          <div class="chip-tecnici" id="gPers">${persone.map((u) => `<button type="button" class="chip-t ${r.persone.includes(u.id) ? 'on' : ''}" data-p="${u.id}">${esc(UT.breve(u))}</button>`).join('')}</div>
-          <p class="gho-calc" id="gOre"></p>
+          <h2 class="sez-form">${piu() ? 'Giorni' : 'Giorno'}: orari, persone, mezzi e materiale ${info('Scrivi le ore con la tastiera: 0800 o 8 = 08:00. Si arrotondano ai quarti d\'ora. Le ore di viaggio come 1,5 oppure 1:30. Se il lavoro dura più giorni tocca «+ Aggiungi giorno»: ogni giorno ha i suoi orari, il suo viaggio, le sue persone, i suoi mezzi con i km e il suo materiale. Il giorno nuovo parte con le persone e i mezzi del giorno prima (km vuoti): cambiali come serve.')}</h2>
+          <div id="gGiorni">${r.giorni.map(giornoHtml).join('')}</div>
+          <button type="button" class="btn ghost" id="gAddG">+ Aggiungi giorno</button>
+          <p class="gho-calc gho-tot" id="gOre"></p>
 
-          <h2 class="sez-form">Mezzi e km ${info('Un mezzo per riga, con i suoi km (di tutti i giorni). Se siete andati con due furgoni aggiungi il secondo con «+ Aggiungi mezzo». I km dei nostri mezzi costano 0,50 € al km; quelli dei mezzi loro non si contano.')}</h2>
-          <div id="gMezzi">${r.mezzi.map((m, i) => `
-            <div class="ap-tratto gho-mz" data-i="${i}"><div class="ap-tratto-h">
-              <div class="ap-scelte"><button type="button" data-mv="nostro" class="${nostro(m) ? 'on' : ''}">🚐 Nostro mezzo</button><button type="button" data-mv="loro" class="${nostro(m) ? '' : 'on'}">Mezzo loro</button></div>
-              ${r.mezzi.length > 1 ? `<button type="button" class="btn ghost small danger" data-rmz="${i}" aria-label="Togli mezzo">×</button>` : ''}</div>
-              <div class="due">
-                ${nostro(m) ? `<label>Quale mezzo<select data-z="mezzoId"><option value="">— scegli —</option>${veicoli.map((v) => `<option value="${v.id}" ${v.id === m.mezzoId ? 'selected' : ''}>${esc(MEZ.corto(v))}</option>`).join('')}</select></label>` : '<span></span>'}
-                <label>Km di viaggio<span class="gho-km"><input data-z="km" inputmode="decimal" value="${esc(m.km || '')}"><b data-kmc></b></span></label>
-              </div></div>`).join('')}</div>
-          <button type="button" class="btn ghost small" id="gAddZ">+ Aggiungi mezzo</button>
-
-          <h2 class="sez-form">Piattaforme ${info('Per ogni piattaforma: quante, che tipo, per quante ore. Il tasto «Copia le ore dell\'intervento» mette le ore lavorate (senza il viaggio): es. dalle 8 alle 9 = 1 h. La nostra costa 5 € all\'ora, quella loro non si conta.')}</h2>
+          <h2 class="sez-form">Piattaforme ${info('Per ogni piattaforma: quante, che tipo, per quante ore. Il tasto «Copia le ore dell\'intervento» mette le ore lavorate di tutti i giorni (senza il viaggio): es. dalle 8 alle 9 = 1 h. La nostra costa 5 € all\'ora, quella loro non si conta.')}</h2>
           <div id="gPiatt">${r.piattaforme.map((p, i) => `
             <div class="ap-tratto gho-p" data-i="${i}"><div class="ap-tratto-h">
               <div class="ap-scelte"><button type="button" data-pn="1" class="${p.nostra ? 'on' : ''}">Nostra</button><button type="button" data-pn="0" class="${p.nostra ? '' : 'on'}">Loro</button></div>
@@ -258,16 +288,6 @@ window.GHO = (function () {
               <div class="gho-p-azioni"><button type="button" class="btn ghost small" data-co="${i}">⏱ Copia le ore dell'intervento</button><p class="gho-calc" data-pc></p></div></div>`).join('')}</div>
           <datalist id="ghoPiatt">${[...new Set([...piattMie.map((m) => MEZ.tipoP(m)), 'MOBILE CON STABILIZZATORI', 'SEMOVENTE A FORBICE', 'SEMOVENTE ARTICOLATA', 'CINGOLATA (RAGNO)', 'SU AUTOCARRO'])].map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
           <button type="button" class="btn ghost small" id="gAddP">+ Aggiungi piattaforma</button>
-
-          <h2 class="sez-form">Materiale impiegato ${info('Scegli se il materiale l\'hanno dato loro o l\'abbiamo messo noi. Quello nostro va in blu sul foglio e serve il prezzo (al pezzo): se ora non lo sai lascialo vuoto, ti comparirà un promemoria.')}</h2>
-          <div id="gMat">${r.materiali.map((m, i) => `
-            <div class="ap-tratto gho-m ${m.nostro ? 'nostro' : ''}" data-i="${i}"><div class="ap-tratto-h">
-              <div class="ap-scelte"><button type="button" data-mn="0" class="${m.nostro ? '' : 'on'}">Dato da loro</button><button type="button" data-mn="1" class="${m.nostro ? 'on' : ''}">Messo da noi</button></div>
-              <button type="button" class="btn ghost small danger" data-rmm="${i}">×</button></div>
-              <div class="gho-mat"><label>Codice<input data-k="codice" value="${esc(m.codice || '')}"></label><label class="lungo">Descrizione${m.articoloId ? ' <span class="art-tag">📦 dal magazzino</span>' : ''}<input data-k="descrizione" value="${esc(m.descrizione || '')}" ${m.nostro ? 'placeholder="scrivi per cercare in magazzino"' : ''}></label>
-                <label>Quantità<input data-k="qta" inputmode="decimal" value="${esc(m.qta ?? 1)}"></label>
-                ${m.nostro && puoPrezzi() ? `<label>Prezzo € (al pezzo)<input data-k="prezzo" inputmode="decimal" value="${esc(m.prezzo ?? '')}" placeholder="da vedere"></label>` : ''}</div></div>`).join('')}</div>
-          <button type="button" class="btn ghost small" id="gAddM">+ Aggiungi materiale</button>
 
           <h2 class="sez-form">Segnalazioni ${info('Quello che va segnalato al cliente: sul foglio stampato esce in rosso. Scrivi una annotazione per riga (vai a capo): nel messaggio WhatsApp diventano un elenco puntato.')}</h2>
           <textarea name="segnalazioni" rows="4" placeholder="una annotazione per riga, es.&#10;FUNE DA SOSTITUIRE AL PROSSIMO INTERVENTO&#10;SI CONSIGLIA INSTALLAZIONE RADIOCOMANDO">${esc(r.segnalazioni)}</textarea>
@@ -285,32 +305,37 @@ window.GHO = (function () {
       window.scrollTo(0, y);
     }
     const f = () => el.querySelector('#fG');
+    // riporta nei dati quello che c'è scritto nel modulo
     function leggi() {
       const F = f();
       ['cliente', 'citta', 'gru', 'descrizione', 'segnalazioni'].forEach((k) => (r[k] = (F.elements[k].value || '').trim()));
       F.querySelectorAll('.gho-g').forEach((b, i) => { const g = r.giorni[i];
         g.data = b.querySelector('[data-g="data"]').value;
         ['mattDa', 'mattA', 'pomDa', 'pomA'].forEach((k) => (g[k] = RAP.ora15(b.querySelector(`[data-g="${k}"]`).value) || ''));
-        g.viaggio = viaggioMin(b.querySelector('[data-g="viaggio"]').value); });
-      F.querySelectorAll('.gho-mz').forEach((b, i) => { const m = r.mezzi[i];
-        m.km = (b.querySelector('[data-z="km"]').value || '').trim(); m.mezzoId = nostro(m) ? (b.querySelector('[data-z="mezzoId"]')?.value || '') : ''; });
-      r.persone = [...F.querySelectorAll('#gPers .chip-t.on')].map((b) => b.dataset.p);
+        g.viaggio = viaggioMin(b.querySelector('[data-g="viaggio"]').value);
+        g.persone = [...b.querySelectorAll('.gho-pers .chip-t.on')].map((x) => x.dataset.p);
+        b.querySelectorAll('.gho-mz').forEach((x, j) => { const m = g.mezzi[j]; m.km = (x.querySelector('[data-z="km"]').value || '').trim(); m.mezzoId = nostro(m) ? (x.querySelector('[data-z="mezzoId"]')?.value || '') : ''; });
+        b.querySelectorAll('.gho-m').forEach((x, j) => { const m = g.materiali[j]; x.querySelectorAll('[data-k]').forEach((y) => (m[y.dataset.k] = y.value.trim())); });
+      });
       F.querySelectorAll('.gho-p').forEach((b, i) => { const p = r.piattaforme[i]; b.querySelectorAll('[data-k]').forEach((x) => (p[x.dataset.k] = x.value.trim())); });
-      F.querySelectorAll('.gho-m').forEach((b, i) => { const m = r.materiali[i]; b.querySelectorAll('[data-k]').forEach((x) => (m[x.dataset.k] = x.value.trim())); });
     }
     function calcoli() {
       leggi();
       const F = f();
-      F.querySelector('#gOre').innerHTML = `${r.giorni.length > 1 ? r.giorni.length + ' giorni: ' : ''}Lavoro <b>${hm(lavoro(r))}</b> + viaggio <b>${hm(viaggioTot(r))}</b> × ${nPers(r)} ${nPers(r) === 1 ? 'persona' : 'persone'} = <b>${hm(oreUomo(r))} ore</b>`;
-      F.querySelectorAll('.gho-mz').forEach((b, i) => { const m = r.mezzi[i]; b.querySelector('[data-kmc]').textContent = nostro(m) ? (vp() ? `= ${euro(num(m.km) * EURO_KM)}` : 'mezzo nostro: si conta') : 'non si conta (mezzo loro)'; });
+      F.querySelectorAll('.gho-g').forEach((b, i) => { const g = r.giorni[i], n = nPersG(r, g);
+        b.querySelector('[data-goc]').innerHTML = `Lavoro <b>${hm(lavoroG(g))}</b> + viaggio <b>${hm(g.viaggio || 0)}</b> × ${n} ${n === 1 ? 'persona' : 'persone'} = <b>${hm((lavoroG(g) + (g.viaggio || 0)) * n)} ore</b>`;
+        b.querySelectorAll('.gho-mz').forEach((x, j) => { const m = g.mezzi[j]; x.querySelector('[data-kmc]').textContent = nostro(m) ? (vp() ? `= ${euro(num(m.km) * EURO_KM)}` : 'mezzo nostro: si conta') : 'non si conta (mezzo loro)'; });
+      });
+      F.querySelector('#gOre').innerHTML = piu() ? `${r.giorni.length} giorni: <b>${hm(oreUomo(r))} ore</b> in tutto · ${kmTot(r)} km` : '';
       F.querySelectorAll('.gho-p').forEach((b, i) => { const p = r.piattaforme[i]; b.querySelector('[data-pc]').innerHTML = p.nostra ? (vp() ? `${num(p.qta) || 1} × ${String(num(p.ore)).replace('.', ',')} h × 5 € = <b>${euro(num(p.ore) * (num(p.qta) || 1) * EURO_ORA_PIATT)}</b>` : `${num(p.qta) || 1} × ${String(num(p.ore)).replace('.', ',')} h: si conta`) : 'piattaforma loro: non si conta'; });
-      const manca = r.materiali.filter(senzaPrezzo).length;
+      const manca = matTutti(r).filter(senzaPrezzo).length;
       F.querySelector('#gTot').innerHTML = vp() ? `Spese: viaggio ${euro(costoKm(r))} · piattaforme ${euro(costoPiatt(r))} · materiale ${euro(costoMat(r))} → <b>${euro(costoTot(r))}</b>${manca && puoPrezzi() ? ` <span class="txt-ko">· ${manca} ${manca === 1 ? 'prezzo' : 'prezzi'} da mettere</span>` : ''}`
         : '';
     }
     function collega() {
       const F = f();
       F.addEventListener('input', calcoli);
+      const gi = (b) => +b.closest('.gho-g').dataset.i, gg = (b) => r.giorni[gi(b)];
       // orari a tastiera, come nei rapportini
       const ore = [...F.querySelectorAll('[data-ora]')];
       const sistema = (x) => { const v = RAP.ora15(x.value); if (v === null) { x.classList.add('ora-ko'); UI.toast('Orario non valido: scrivi ad esempio 0800 o 8', 'err'); return false; } x.classList.remove('ora-ko'); x.value = v; calcoli(); return true; };
@@ -320,52 +345,63 @@ window.GHO = (function () {
         x.addEventListener('change', () => sistema(x));
         x.addEventListener('input', () => { x.classList.remove('ora-ko'); if (/^\d{4}$/.test(x.value) || /^\d{1,2}[:.]\d{2}$/.test(x.value)) { if (sistema(x)) { const g = x.closest('.gho-g'); if (ore[k + 1] && ore[k + 1].closest('.gho-g') === g) ore[k + 1].focus(); else g.querySelector('[data-g="viaggio"]').focus(); } } });
       });
-      F.querySelectorAll('#gPers .chip-t').forEach((b) => (b.onclick = () => { b.classList.toggle('on'); calcoli(); }));
-      F.querySelectorAll('.gho-mz [data-mv]').forEach((b) => (b.onclick = () => { leggi(); r.mezzi[+b.closest('.gho-mz').dataset.i].mezzo = b.dataset.mv; disegna(); }));
-      F.querySelector('#gAddZ').onclick = () => { leggi(); r.mezzi.push({ mezzo: 'nostro', mezzoId: '', km: '' }); disegna(); };
-      F.querySelectorAll('[data-rmz]').forEach((b) => (b.onclick = () => { leggi(); r.mezzi.splice(+b.dataset.rmz, 1); disegna(); }));
-      // nuovo giorno: il giorno dopo l'ultimo, con gli stessi orari e lo stesso viaggio
-      F.querySelector('#gAddG').onclick = () => { leggi(); const u = r.giorni[r.giorni.length - 1] || {};
-        const d = u.data ? new Date(u.data + 'T12:00') : new Date(); d.setDate(d.getDate() + 1);
-        r.giorni.push({ ...u, data: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }); disegna(); };
-      F.querySelectorAll('[data-rmg]').forEach((b) => (b.onclick = () => { leggi(); r.giorni.splice(+b.dataset.rmg, 1); disegna(); }));
-      F.querySelectorAll('[data-co]').forEach((b) => (b.onclick = () => { leggi(); const h = Math.round(lavoro(r) / 60 * 100) / 100;
-        if (!h) { UI.toast('Prima scrivi gli orari dell\'intervento'); return; }
-        r.piattaforme[+b.dataset.co].ore = String(h).replace('.', ','); disegna(); UI.toast(`Messe ${String(h).replace('.', ',')} h`, 'ok'); }));
-      F.querySelector('#gAddP').onclick = () => { leggi(); r.piattaforme.push({ qta: 1, tipo: '', ore: '', nostra: true }); disegna(); };
-      F.querySelector('#gAddM').onclick = () => { leggi(); r.materiali.push({ codice: '', descrizione: '', qta: 1, nostro: false }); disegna(); };
-      F.querySelectorAll('[data-rmp]').forEach((b) => (b.onclick = () => { leggi(); r.piattaforme.splice(+b.dataset.rmp, 1); disegna(); }));
-      F.querySelectorAll('[data-rmm]').forEach((b) => (b.onclick = () => { leggi(); r.materiali.splice(+b.dataset.rmm, 1); disegna(); }));
-      F.querySelectorAll('.gho-p [data-pn]').forEach((b) => (b.onclick = () => { leggi(); r.piattaforme[+b.closest('.gho-p').dataset.i].nostra = b.dataset.pn === '1'; disegna(); }));
+      F.querySelectorAll('.gho-pers .chip-t').forEach((b) => (b.onclick = () => { b.classList.toggle('on'); calcoli(); }));
+      // mezzi del giorno
+      F.querySelectorAll('.gho-mz [data-mv]').forEach((b) => (b.onclick = () => { leggi(); gg(b).mezzi[+b.closest('.gho-mz').dataset.j].mezzo = b.dataset.mv; disegna(); }));
+      F.querySelectorAll('[data-addz]').forEach((b) => (b.onclick = () => { leggi(); gg(b).mezzi.push({ mezzo: 'nostro', mezzoId: '', km: '' }); disegna(); }));
+      F.querySelectorAll('[data-rmz]').forEach((b) => (b.onclick = () => { leggi(); gg(b).mezzi.splice(+b.dataset.rmz, 1); disegna(); }));
+      // materiale del giorno
+      F.querySelectorAll('[data-addm]').forEach((b) => (b.onclick = () => { leggi(); gg(b).materiali.push({ codice: '', descrizione: '', qta: 1, nostro: false }); disegna(); }));
+      F.querySelectorAll('[data-rmm]').forEach((b) => (b.onclick = () => { leggi(); gg(b).materiali.splice(+b.dataset.rmm, 1); disegna(); }));
+      F.querySelectorAll('.gho-m [data-mn]').forEach((b) => (b.onclick = () => { leggi(); gg(b).materiali[+b.closest('.gho-m').dataset.j].nostro = b.dataset.mn === '1'; disegna(); }));
       // materiale messo da noi: scrivendo la descrizione (o il codice) compaiono gli articoli del magazzino
       F.querySelectorAll('.gho-m.nostro').forEach((b) => {
-        const i = +b.dataset.i;
+        const i = gi(b), j = +b.dataset.j;
         const scegli = (a) => {
-          leggi(); const m = r.materiali[i];
+          leggi(); const m = r.giorni[i].materiali[j];
           const gho = S.clienti.find((c) => /\bGHO\b/i.test(CLI.nome(c)));
           const p = MAG.prezzoCliente(S, a, gho);
           Object.assign(m, { articoloId: a.id, codice: a.codCostruttore || a.codice, descrizione: a.descrizione, prezzo: p != null ? String(Math.round(p * 100) / 100).replace('.', ',') : m.prezzo });
           disegna();
         };
-        MAG.collegaRicerca(b.querySelector('[data-k="descrizione"]'), scegli, { soloSe: () => !r.materiali[i]?.articoloId });
-        MAG.collegaRicerca(b.querySelector('[data-k="codice"]'), scegli, { soloSe: () => !r.materiali[i]?.articoloId });
+        MAG.collegaRicerca(b.querySelector('[data-k="descrizione"]'), scegli, { soloSe: () => !r.giorni[i].materiali[j]?.articoloId });
+        MAG.collegaRicerca(b.querySelector('[data-k="codice"]'), scegli, { soloSe: () => !r.giorni[i].materiali[j]?.articoloId });
       });
-      F.querySelectorAll('.gho-m [data-mn]').forEach((b) => (b.onclick = () => { leggi(); r.materiali[+b.closest('.gho-m').dataset.i].nostro = b.dataset.mn === '1'; disegna(); }));
+      // nuovo giorno: il giorno dopo l'ultimo, con gli stessi orari, le stesse persone e gli stessi mezzi (km da scrivere); materiale vuoto
+      F.querySelector('#gAddG').onclick = () => { leggi(); const u = r.giorni[r.giorni.length - 1] || {};
+        const d = u.data ? new Date(u.data + 'T12:00') : new Date(); d.setDate(d.getDate() + 1);
+        r.giorni.push({ ...cl(u), data: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+          mezzi: (u.mezzi || []).map((m) => ({ mezzo: m.mezzo, mezzoId: m.mezzoId || '', km: '' })), materiali: [] });
+        disegna();
+        const nuovo = f().querySelectorAll('.gho-g'); nuovo[nuovo.length - 1].scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+      F.querySelectorAll('[data-rmg]').forEach((b) => (b.onclick = () => { leggi(); const k = +b.dataset.rmg, g = r.giorni[k];
+        if ((g.materiali || []).some((m) => m.codice || m.descrizione) && !UI.conferma(`Il ${k + 1}° giorno ha del materiale: togliere il giorno con tutto quello che c'è dentro?`)) return;
+        r.giorni.splice(k, 1); disegna(); }));
+      F.querySelectorAll('[data-co]').forEach((b) => (b.onclick = () => { leggi(); const h = Math.round(lavoro(r) / 60 * 100) / 100;
+        if (!h) { UI.toast('Prima scrivi gli orari dell\'intervento'); return; }
+        r.piattaforme[+b.dataset.co].ore = String(h).replace('.', ','); disegna(); UI.toast(`Messe ${String(h).replace('.', ',')} h`, 'ok'); }));
+      F.querySelector('#gAddP').onclick = () => { leggi(); r.piattaforme.push({ qta: 1, tipo: '', ore: '', nostra: true }); disegna(); };
+      F.querySelectorAll('[data-rmp]').forEach((b) => (b.onclick = () => { leggi(); r.piattaforme.splice(+b.dataset.rmp, 1); disegna(); }));
+      F.querySelectorAll('.gho-p [data-pn]').forEach((b) => (b.onclick = () => { leggi(); r.piattaforme[+b.closest('.gho-p').dataset.i].nostra = b.dataset.pn === '1'; disegna(); }));
       const salva = async (wa) => {
         if (ore.some((x) => x.value && RAP.ora15(x.value) === null)) return UI.toast('C\'è un orario non valido', 'err');
         leggi();
         if (r.giorni.some((g) => !g.data)) return UI.toast('Manca la data di un giorno', 'err');
-        r.giorni.sort((a, b) => a.data.localeCompare(b.data));
-        r.mezzi = r.mezzi.filter((m, i) => i === 0 || num(m.km) || m.mezzoId);
-        // campi «riassunto» (primo giorno, totali) usati da elenco, magazzino e versioni vecchie
-        const g0 = r.giorni[0];
-        Object.assign(r, { data: g0.data, mattDa: g0.mattDa, mattA: g0.mattA, pomDa: g0.pomDa, pomA: g0.pomA, viaggio: viaggioTot(r), km: String(kmTot(r) || ''),
-          mezzo: nostroMezzo(r) ? 'nostro' : 'loro', mezzoId: (r.mezzi.find(nostro) || {}).mezzoId || '' });
         if (!r.cliente) { F.elements.cliente.focus(); return UI.toast('Scrivi il cliente', 'err'); }
-        if (!r.persone.length) return UI.toast('Scegli almeno una persona', 'err');
+        const senza = r.giorni.findIndex((g) => !g.persone.length);
+        if (senza >= 0) return UI.toast(piu() ? `Scegli almeno una persona nel ${senza + 1}° giorno` : 'Scegli almeno una persona', 'err');
         const up = (x) => String(x || '').toUpperCase();
+        r.giorni.sort((a, b) => a.data.localeCompare(b.data));
+        r.giorni.forEach((g, i) => {
+          g.mezzi = g.mezzi.filter((m) => num(m.km) || m.mezzoId || !nostro(m) || (i === 0 && g.mezzi.length === 1));
+          g.materiali = g.materiali.filter((m) => m.codice || m.descrizione).map((m) => ({ ...m, codice: up(m.codice), descrizione: up(m.descrizione), prezzo: m.nostro ? m.prezzo : undefined }));
+        });
+        // campi «riassunto» (primo giorno, totali, tutte le persone, i mezzi e il materiale) usati da elenco, magazzino e versioni vecchie
+        const g0 = r.giorni[0];
+        Object.assign(r, { data: g0.data, mattDa: g0.mattDa, mattA: g0.mattA, pomDa: g0.pomDa, pomA: g0.pomA, viaggio: viaggioTot(r),
+          persone: persTutte(r), mezzi: cl(mezziTutti(r)), materiali: cl(matTutti(r)) });
+        Object.assign(r, { km: String(kmTot(r) || ''), mezzo: nostroMezzo(r) ? 'nostro' : 'loro', mezzoId: (r.mezzi.find(nostro) || {}).mezzoId || '' });
         Object.assign(r, { cliente: up(r.cliente), citta: up(r.citta), gru: up(r.gru), descrizione: up(r.descrizione), segnalazioni: up(r.segnalazioni) });
-        r.materiali = r.materiali.filter((m) => m.codice || m.descrizione).map((m) => ({ ...m, codice: up(m.codice), descrizione: up(m.descrizione), prezzo: m.nostro ? m.prezzo : undefined }));
         r.piattaforme = r.piattaforme.filter((p) => p.tipo || num(p.ore)).map((p) => ({ ...p, tipo: up(p.tipo) }));
         if (orig?.waInviato && messaggio(S, orig) !== messaggio(S, r)) r.waInviato = { ...orig.waInviato, modificato: true };
         try { await UI.salva('oreGho', JSON.parse(JSON.stringify(r))); } catch (e) { return; }
@@ -388,9 +424,10 @@ window.GHO = (function () {
   // A4 orizzontale: una riga per intervento, in fondo i totali di ore, costi e materiali
   const COLS = [['DATA', 17], ['CLIENTE / CITTÀ', 34], ['GRU', 13], ['LAVORI SVOLTI · MATERIALE · SEGNALAZIONI', 0], ['ORARI', 22], ['VIAGGIO', 13], ['PERSONE', 17], ['ORE TOT.', 14], ['KM', 11], ['€ KM', 15], ['PIATTAFORME', 27], ['€ PIATT.', 15]];
   function rigaStampa(S, r) {
-    const mat = (r.materiali || []).map((m) => `<div class="${m.nostro ? 'gs-blu' : ''}">${m.qta ? esc(String(m.qta)) + ' × ' : ''}${esc([m.codice, m.descrizione].filter(Boolean).join(' – '))}${m.nostro && !vp() ? ' <i>(nostra fornitura)</i>' : ''}${m.nostro && vp() ? ` <i>(nostra fornitura${senzaPrezzo(m) ? ', prezzo da definire' : ' – ' + euro(num(m.prezzo)) + ((num(m.qta) || 1) > 1 ? ' cad.' : '')})</i>` : ' <i>(fornito dal cliente)</i>'}</div>`).join('');
+    const mat = matTutti(r).map((m) => `<div class="${m.nostro ? 'gs-blu' : ''}">${m.qta ? esc(String(m.qta)) + ' × ' : ''}${esc([m.codice, m.descrizione].filter(Boolean).join(' – '))}${m.nostro && !vp() ? ' <i>(nostra fornitura)</i>' : ''}${m.nostro && vp() ? ` <i>(nostra fornitura${senzaPrezzo(m) ? ', prezzo da definire' : ' – ' + euro(num(m.prezzo)) + ((num(m.qta) || 1) > 1 ? ' cad.' : '')})</i>` : ' <i>(fornito dal cliente)</i>'}</div>`).join('');
     const piatt = (r.piattaforme || []).map((p) => `${num(p.qta) || 1} × ${esc(p.tipo || 'piattaforma')} ${num(p.ore) ? `(${String(num(p.ore)).replace('.', ',')} h)` : ''} ${p.nostra ? 'NOSTRA' : 'LORO'}`).join('<br>');
-    const gg = giorniDi(r), piu = gg.length > 1, mz = mezziDi(r);
+    const gg = giorniDi(r), piu = gg.length > 1, mz = mezziTutti(r);
+    const perGiorno = piu && gg.some((g) => g.persone);   // persone e km diversi giorno per giorno
     return `<tr>
       <td class="c">${piu ? gg.map((g) => esc(fmt(g.data))).join('<br>') : esc(fmt(r.data))}</td>
       <td><b>${esc(r.cliente || '')}</b><br>${esc(r.citta || '')}</td>
@@ -398,19 +435,19 @@ window.GHO = (function () {
       <td class="gs-lav">${esc(r.descrizione || '')}${mat ? `<div class="gs-mat">${mat}</div>` : ''}${r.segnalazioni ? `<div class="gs-rosso">${String(r.segnalazioni).split(/\n+/).map((x) => x.replace(/^\s*[-•*·]+\s*/, '').trim()).filter(Boolean).map((x) => '⚠ ' + esc(x)).join('<br>')}</div>` : ''}</td>
       <td class="c">${gg.map((g) => `${piu ? `<b>${esc(ggmm(g.data))}</b> ` : ''}${orariG(g).map((o) => o.replace('dalle ', '').replace(' alle ', '–')).join(piu ? ' ' : '<br>')}`).join('<br>')}</td>
       <td class="c">${viaggioTot(r) ? hm(viaggioTot(r)) : ''}</td>
-      <td class="c">${esc(siglePers(S, r).join(' - '))}</td>
+      <td class="c">${perGiorno ? gg.map((g) => `<b>${esc(ggmm(g.data))}</b> ${esc(siglePers(S, r, g).join(' - '))}`).join('<br>') : esc(siglePers(S, r).join(' - '))}</td>
       <td class="c"><b>${hm(oreUomo(r))}</b></td>
-      <td class="c">${mz.map((m) => `${esc(m.km || '')}<div class="gs-pic">${esc(nomeMezzo(S, m))}</div>`).join('')}</td>
+      <td class="c">${(perGiorno ? gg.flatMap((g, i) => mezziG(r, g, i)) : mz).filter((m) => num(m.km) || m.mezzoId || !perGiorno).map((m) => `${esc(m.km || '')}<div class="gs-pic">${esc(nomeMezzo(S, m))}</div>`).join('')}</td>
       ${vp() ? `<td class="d">${costoKm(r) ? euro(costoKm(r)) : '–'}</td>` : ''}
       <td>${piatt}</td>
       ${vp() ? `<td class="d">${costoPiatt(r) ? euro(costoPiatt(r)) : '–'}</td>` : ''}</tr>`;
   }
   function riepilogo(S, righe, mese) {
-    const T = righe.reduce((t, r) => ({ lav: t.lav + lavoro(r), via: t.via + viaggioTot(r) * nPers(r), uomo: t.uomo + oreUomo(r), km: t.km + kmNostri(r), kmLoro: t.kmLoro + kmLoro(r),
-      ckm: t.ckm + costoKm(r), op: t.op + orePiattNostre(r), cp: t.cp + costoPiatt(r), cm: t.cm + costoMat(r), lavU: t.lavU + lavoro(r) * nPers(r) }), { lav: 0, via: 0, uomo: 0, km: 0, kmLoro: 0, ckm: 0, op: 0, cp: 0, cm: 0, lavU: 0 });
+    const T = righe.reduce((t, r) => ({ lav: t.lav + lavoro(r), via: t.via + viaUomo(r), uomo: t.uomo + oreUomo(r), km: t.km + kmNostri(r), kmLoro: t.kmLoro + kmLoro(r),
+      ckm: t.ckm + costoKm(r), op: t.op + orePiattNostre(r), cp: t.cp + costoPiatt(r), cm: t.cm + costoMat(r), lavU: t.lavU + lavUomo(r) }), { lav: 0, via: 0, uomo: 0, km: 0, kmLoro: 0, ckm: 0, op: 0, cp: 0, cm: 0, lavU: 0 });
     // materiali raggruppati (stesso codice e descrizione)
     const gruppi = {};
-    righe.forEach((r) => (r.materiali || []).forEach((m) => { const k = (m.nostro ? 'N' : 'L') + '|' + (m.codice || '') + '|' + (m.descrizione || '') + '|' + (m.nostro ? m.prezzo : ''); gruppi[k] = gruppi[k] || { ...m, qta: 0 }; gruppi[k].qta += num(m.qta) || 1; }));
+    righe.forEach((r) => matTutti(r).forEach((m) => { const k = (m.nostro ? 'N' : 'L') + '|' + (m.codice || '') + '|' + (m.descrizione || '') + '|' + (m.nostro ? m.prezzo : ''); gruppi[k] = gruppi[k] || { ...m, qta: 0 }; gruppi[k].qta += num(m.qta) || 1; }));
     const g = Object.values(gruppi), nostri = g.filter((m) => m.nostro), loro = g.filter((m) => !m.nostro);
     const manca = nostri.some(senzaPrezzo);
     return `<div class="gs-totali">
