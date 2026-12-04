@@ -97,7 +97,7 @@ window.GHO = (function () {
       // più giorni: in testa solo cliente e città (i giorni sono nelle righe sotto)
       (piu ? [r.cliente, r.citta] : [giorno.charAt(0).toUpperCase() + giorno.slice(1), r.cliente, r.citta]).filter(Boolean).join(' - ') + '\n' + riga2,
       `${r.gru ? 'GRU ' + r.gru + ': ' : ''}${r.descrizione || ''}`.trim(),
-      mat.length ? 'Materiale usato: ' + mat.join('; ') : '',
+      mat.length ? 'Materiale usato:\n' + mat.map((x) => '• ' + x).join('\n') : '',   // un materiale per riga, come le annotazioni
       note.length ? 'Annotazioni:\n' + note.map((x) => '• ' + x).join('\n') : ''
     ].filter(Boolean).join('\n\n').trim();
   }
