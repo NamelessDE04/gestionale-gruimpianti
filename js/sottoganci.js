@@ -212,7 +212,7 @@ window.SG = (function () {
             <a class="sg2-riga ${s.dismesso ? 'dismesso' : ''}" href="#/sottoganci/s/${s.id}">
               <span class="n">${esc(s.numero)}</span>
               <span class="d">${esc(s.parti[0].denominazione)}${s.parti.length > 1 ? ` <small class="muted">${s.primaTitolo ? '' : '+ '}${s.parti.length - 1} comp.</small>` : ''}
-                <small>${[s.parti[0].dimensioni, s.portata, s.ubicazione, t && s.certificato && 'cert. ' + s.certificato].filter(Boolean).map(esc).join(' · ')}</small></span>
+                <small>${[String(s.parti[0].dimensioni || '').replace(/\n/g, ' / '), s.portata, s.ubicazione, t && s.certificato && 'cert. ' + s.certificato].filter(Boolean).map(esc).join(' · ')}</small></span>
               <span class="es">${sl.map((g, i) => { const r = g?.righe[s.id]; if (!r) return ''; const cc = idxG(s).map((k) => r.codici[k]).filter(Boolean);
                 return `<em class="${classeCod(cc[0])}" style="--c:${SLOT[i].col}">${esc(cc.join('/'))}</em>`; }).join('')}</span>
             </a>`).join('') : `<p class="nessuno">${tutti.length ? 'Nessun sottogancio trovato.' : 'Nessun sottogancio. Aggiungi il primo con «＋ Aggiungi sottogancio».'}</p>`}
@@ -336,7 +336,7 @@ window.SG = (function () {
         </div>
         <label>N° certificato<input name="certificato" value="${esc(s.certificato)}" placeholder="es. C5338 / MTF"></label>
         <h2 class="sez-form">Denominazione e dimensioni</h2>
-        <p class="muted small">Se è un insieme (es. tirante + campanella + ganci), aggiungi una riga per ogni componente: ognuno avrà il suo esito.</p>
+        <p class="muted small">Se è un insieme (es. tirante + campanella + ganci), aggiungi una riga per ogni componente: ognuno avrà il suo esito. Se un componente ha più dati nelle dimensioni (es. modello, corsa gancio, diametro catena), vai a capo con Invio dentro la casella: sull'elenco stampato ogni riga va sotto l'altra e il giudizio resta uno solo.</p>
         <div id="parti"></div>
         <button type="button" class="btn ghost small" id="btnParte">+ Aggiungi componente</button>
         <div class="checks" id="boxTitolo"><label class="check"><input type="checkbox" name="primaTitolo" ${s.primaTitolo ? 'checked' : ''}> <span>La prima riga è solo il <b>nome dell'insieme</b> (es. TIRANTE 2 BRACCI): fa da titolo e non riceve giudizi</span></label></div>
@@ -359,10 +359,12 @@ window.SG = (function () {
       box.innerHTML = s.parti.map((p, i) => `
         <div class="parte">
           <label>Denominazione${i === 0 ? ' *' : ''}<input data-d value="${esc(p.denominazione)}" placeholder="${i === 0 ? 'es. FUNE ACCIAIO A.A.' : 'es. campanella'}"></label>
-          <label>Dimensioni<input data-m value="${esc(p.dimensioni)}" placeholder="es. 18x3000x500"></label>
+          <label>Dimensioni<textarea data-m rows="${Math.max(1, String(p.dimensioni || '').split('\n').length)}" class="sg-dim" placeholder="es. 18x3000x500" spellcheck="false">${esc(p.dimensioni)}</textarea></label>
           ${s.parti.length > 1 ? `<span class="parte-az"><button type="button" class="btn ghost small" data-su="${i}" aria-label="Sposta su" ${i ? '' : 'disabled'}>↑</button><button type="button" class="btn ghost small" data-giu="${i}" aria-label="Sposta giù" ${i < s.parti.length - 1 ? '' : 'disabled'}>↓</button><button type="button" class="btn ghost small danger" data-rm="${i}" aria-label="Togli componente">×</button></span>` : ''}
         </div>`).join('');
       box.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = () => { leggiParti(); s.parti.splice(+b.dataset.rm, 1); disegna(); }));
+      // dimensioni: la casella cresce con le righe (Invio = riga nuova)
+      box.querySelectorAll('.sg-dim').forEach((t) => { const alto = () => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; }; requestAnimationFrame(alto); t.addEventListener('input', alto); });
       const sposta = (i, j) => { leggiParti(); [s.parti[i], s.parti[j]] = [s.parti[j], s.parti[i]]; disegna(); box.querySelectorAll('.parte')[j]?.querySelector(j < i ? '[data-su]' : '[data-giu]')?.focus({ preventScroll: true }); };
       box.querySelectorAll('[data-su]').forEach((b) => (b.onclick = () => sposta(+b.dataset.su, +b.dataset.su - 1)));
       box.querySelectorAll('[data-giu]').forEach((b) => (b.onclick = () => sposta(+b.dataset.giu, +b.dataset.giu + 1)));
@@ -379,7 +381,7 @@ window.SG = (function () {
         return UI.toast(`Il numero ${numero} esiste già per questo cliente`, 'err');
       const tenuti = s.parti.filter((p, i) => i === 0 || p.denominazione.trim() || p.dimensioni.trim());
       const da = tenuti.map((p) => p._o);   // per ogni riga nuova: da quale riga di prima arriva (undefined = aggiunta)
-      s.parti = tenuti.map((p) => ({ denominazione: p.denominazione.trim(), dimensioni: p.dimensioni.trim() }));
+      s.parti = tenuti.map((p) => ({ denominazione: p.denominazione.trim(), dimensioni: p.dimensioni.split('\n').map((x) => x.trim()).filter(Boolean).join('\n') }));
       if (!s.parti[0].denominazione) return UI.toast('Manca la denominazione', 'err');
       // righe aggiunte, tolte o spostate: i giudizi dei controlli già fatti seguono la loro riga
       if (orig && (orig.parti.length !== s.parti.length || da.some((o, i) => o !== i))) {
@@ -442,7 +444,7 @@ window.SG = (function () {
     const completo = (s) => idxG(s).every((i) => g.righe[s.id].codici[i]);
     const fatti = () => items.filter(completo).length;
     const sub = (v) => { const ix = idxG(v.s), pos = ix.indexOf(v.pi), uno = v.s.parti.length === 1;
-      return [v.p.dimensioni, uno && v.s.portata, uno && v.s.ubicazione, ix.length > 1 && `componente ${pos + 1} di ${ix.length}`].filter(Boolean).map(esc).join(' · '); };
+      return [String(v.p.dimensioni || '').replace(/\n/g, ' / '), uno && v.s.portata, uno && v.s.ubicazione, ix.length > 1 && `componente ${pos + 1} di ${ix.length}`].filter(Boolean).map(esc).join(' · '); };
     const prima = (v) => precedente?.righe[v.s.id]?.codici[v.pi] || '';
     // ultimi controlli fatti prima di questo (al massimo 3), per la vista "una alla volta"
     const giriPrima = giriDi(S, cliId).filter((x) => x.id !== g.id && (x.anno < anno || (x.anno === anno && x.slot < slotN)))

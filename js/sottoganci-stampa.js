@@ -32,20 +32,27 @@ window.SGStampa = (function () {
       <th class="p-sp1"></th><th class="p-noteh">NOTE</th></tr>`;
   }
 
+  // dimensioni su più righe (es. LOAD LOK / CORSA GANCIO 3 MT / DIAM CATENA 9X27): ogni riga della dimensione
+  // occupa una riga del foglio; denominazione, giudizi e note del componente le abbracciano tutte
+  const righeDim = (p) => { const l = String(p.dimensioni || '').split('\n').map((x) => x.trim()); while (l.length > 1 && !l[l.length - 1]) l.pop(); return l.length ? l : ['']; };
+  const righeDi = (sg) => sg.parti.reduce((t, p) => t + righeDim(p).length, 0);
   function righeSottogancio(S, sg, giri, anno) {
     const note = SG.noteDi(S, sg, anno);
-    const n = sg.parti.length;
-    return sg.parti.map((p, i) => {
-      const rs = i === 0 && n > 1 ? ` rowspan="${n}"` : '';
-      const fisse = i === 0 ? `<td${rs} data-adatta="0.4" data-righe="2">${esc(sg.numero)}</td>` : '';
-      const fisse2 = i === 0 ? `<td${rs} data-adatta="0.4" data-righe="2">${esc(sg.portata)}</td><td${rs} data-adatta="0.4" data-righe="2">${esc(sg.ubicazione)}</td><td${rs} data-adatta="0.4" data-righe="2">${esc(sg.certificato)}</td>` : '';
-      const cod = giri.map((g) => {
+    const tot = righeDi(sg), rsT = tot > 1 ? ` rowspan="${tot}"` : '';
+    let k = 0;
+    return sg.parti.map((p, i) => righeDim(p).map((dim, j, L) => {
+      const primaSg = k === 0, ultima = k === tot - 1; k++;
+      const rs = L.length > 1 ? ` rowspan="${L.length}"` : '';
+      const fisse = primaSg ? `<td${rsT} data-adatta="0.4" data-righe="2">${esc(sg.numero)}</td>` : '';
+      const den = j === 0 ? `<td${rs} data-adatta="0.4" data-righe="2">${esc(p.denominazione)}</td>` : '';
+      const fisse2 = primaSg ? `<td${rsT} data-adatta="0.4" data-righe="2">${esc(sg.portata)}</td><td${rsT} data-adatta="0.4" data-righe="2">${esc(sg.ubicazione)}</td><td${rsT} data-adatta="0.4" data-righe="2">${esc(sg.certificato)}</td>` : '';
+      const cod = j > 0 ? '' : giri.map((g) => {
         const c = SG.conGiudizio(sg, i) ? g?.righe[sg.id]?.codici[i] || '' : '';   // riga titolo: niente giudizio
-        return `<td class="${({ D: 'p-esD', DE: 'p-esDE', E: 'p-esE' })[c] || ''}"${c.length > 3 ? ' data-adatta="0.4" data-righe="1"' : ''}>${esc(c)}</td>`;
+        return `<td${rs} class="${({ D: 'p-esD', DE: 'p-esDE', E: 'p-esE' })[c] || ''}"${c.length > 3 ? ' data-adatta="0.4" data-righe="1"' : ''}>${esc(c)}</td>`;
       }).join('');
-      return `<tr style="height:${H_R}mm" class="${i < n - 1 ? 'p-sub' : ''}">${fisse}<td data-adatta="0.4" data-righe="2">${esc(p.denominazione)}</td><td data-adatta="0.4" data-righe="2">${esc(p.dimensioni)}</td>${fisse2}
-        <td class="p-sp"></td>${cod}<td class="p-sp"></td><td class="p-nota" data-adatta="0.4" data-righe="2">${esc(note[i] || '')}</td></tr>`;
-    }).join('');
+      return `<tr style="height:${H_R}mm" class="${ultima ? '' : 'p-sub'}${j < L.length - 1 ? ' p-subdim' : ''}">${fisse}${den}<td data-adatta="0.4" data-righe="1">${esc(dim)}</td>${fisse2}
+        <td class="p-sp"></td>${cod}<td class="p-sp"></td>${j === 0 ? `<td${rs} class="p-nota" data-adatta="0.4" data-righe="2">${esc(note[i] || '')}</td>` : ''}</tr>`;
+    }).join('')).join('');
   }
   const rigaVuota = () => `<tr style="height:${H_R}mm"><td></td><td></td><td></td><td></td><td></td><td></td><td class="p-sp"></td><td></td><td></td><td></td><td></td><td class="p-sp"></td><td></td></tr>`;
 
@@ -53,7 +60,7 @@ window.SGStampa = (function () {
   function impagina(items) {
     const pagine = []; let cur = [], usate = 0, cap = CAP1;
     items.forEach((it) => {
-      const n = it.parti.length;
+      const n = righeDi(it);
       if (usate + n > cap && cur.length) { pagine.push({ items: cur, cap }); cur = []; usate = 0; cap = CAP; }
       cur.push(it); usate += n;
     });
@@ -95,7 +102,7 @@ window.SGStampa = (function () {
     const pagine = impagina(fg.items);
     return pagine.map((pg, pi) => {
       const top = pi === 0 ? TOP1 : TOP2;
-      const usate = pg.items.reduce((n, it) => n + it.parti.length, 0);
+      const usate = pg.items.reduce((n, it) => n + righeDi(it), 0);
       const vuote = Math.max(0, pg.cap - usate);
       const fine = top + H_TH + (usate + vuote) * H_R;
       return `

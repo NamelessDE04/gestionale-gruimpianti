@@ -2245,3 +2245,7 @@ a.ct-riga { text-decoration: none; color: inherit; }
 .gho-g > .btn.small { align-self: flex-start; }
 .gho-g .gho-calc { margin: 0; }
 #gAddG { margin: 4px 0 6px; }
+/* sottogancio: dimensioni su più righe */
+textarea.sg-dim { resize: none; overflow: hidden; min-height: 0; line-height: 1.35; font: inherit; text-transform: uppercase; }
+.p-tab tr.p-subdim td { border-bottom-color: #bfbfbf; }
+#parti .parte { align-items: start; }
