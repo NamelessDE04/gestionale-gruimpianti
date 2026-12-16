@@ -2275,3 +2275,5 @@ textarea.sg-dim { resize: none; overflow: hidden; min-height: 0; line-height: 1.
 .sg-tras-dati em { font-style: normal; color: #6b7686; margin-right: 4px; }
 .sg-tras-dati > span { flex: 0 1 auto; }
 @media (max-width: 520px) { .sg-tras-r { flex-wrap: wrap; row-gap: 2px; align-items: center; } .sg-tras-r > span { flex-basis: calc(100% - 32px); margin-left: 32px; } .sg-tras-r > b { min-width: 0; } .sg-tras-dati > span { flex: 1 1 100%; } }
+.sg-tras-cerca { margin: 10px 0 0; position: static; background: none; backdrop-filter: none; padding: 0; }
+.sg-tras-r[hidden] { display: none; }

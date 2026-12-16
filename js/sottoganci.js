@@ -905,7 +905,9 @@ window.SG = (function () {
         <div class="card"><h1>Trasferisci sottoganci ${UI.info('Scegli lo stabilimento dove vanno e spunta i sottoganci da spostare. I controlli già fatti restano qui: sugli elenchi già stampati di questa cartella continuano a comparire. Dal prossimo controllo si controllano nello stabilimento nuovo, con le stesse note e la stessa storia.')}</h1>
           <p class="muted small">Da: <b>${esc(nomeCliente(c))}</b></p>
           <label>Stabilimento dove vanno<select id="trDest"><option value="">— scegli —</option>${sedi.map((x) => `<option value="${x.id}">${esc(etSede(x))}</option>`).join('')}</select></label>
-          <div class="sg-tras-az"><button type="button" class="btn ghost small" id="trTutti">Seleziona tutti</button><button type="button" class="btn ghost small" id="trNessuno">Nessuno</button><span class="grow"></span><b id="trN">0 scelti</b></div>
+          <div class="sg2-barra sg-tras-cerca"><span class="sg2-cerca"><select id="trCrit" aria-label="Cerca per">${CRIT.map(([k, l]) => `<option value="${k}" ${critCerca === k ? 'selected' : ''}>${l}</option>`).join('')}</select><input type="search" id="trCerca" class="cerca" placeholder="🔍 Cerca ${(CRIT.find((x) => x[0] === critCerca) || CRIT[0])[2]}" autocomplete="off"></span></div>
+          <div class="sg-tras-az"><button type="button" class="btn ghost small" id="trTutti" title="Seleziona tutti quelli che vedi (con la ricerca, solo quelli trovati)">Seleziona tutti</button><button type="button" class="btn ghost small" id="trNessuno">Nessuno</button><span class="grow"></span><b id="trN">0 scelti</b></div>
+          <p class="muted small" id="trVisti" hidden></p>
         </div>
         <div class="card sg-tras-lista">${lista.map((s) => `<label class="sg-tras-r"><input type="checkbox" value="${s.id}"><b>${esc(numVis(s))}</b><span class="sg-tras-det">${s.parti.map((p) => `<span class="sg-tras-p"><b>${esc(p.denominazione || '—')}</b>${p.dimensioni ? `<small>${esc(String(p.dimensioni).replace(/\n/g, ' / '))}</small>` : ''}</span>`).join('')}
           <span class="sg-tras-dati">${[['Portata', s.portata], ['Ubicazione', s.ubicazione], ['Certificato', s.certificato]].map(([l, x]) => `<span><em>${l}</em>${esc(x || '—')}</span>`).join('')}</span></span></label>`).join('') || '<p class="nessuno">Nessun sottogancio.</p>'}</div>
@@ -914,7 +916,15 @@ window.SG = (function () {
     const scelti = () => [...el.querySelectorAll('.sg-tras-lista input:checked')].map((x) => x.value);
     const conta = () => (el.querySelector('#trN').textContent = `${scelti().length} scelti`);
     el.querySelectorAll('.sg-tras-lista input').forEach((x) => (x.onchange = conta));
-    el.querySelector('#trTutti').onclick = () => { el.querySelectorAll('.sg-tras-lista input').forEach((x) => (x.checked = true)); conta(); };
+    // ricerca come nel controllo: le spunte restano anche sui sottoganci nascosti dalla ricerca
+    const cerca = el.querySelector('#trCerca'), crit = el.querySelector('#trCrit');
+    const filtra = () => { const t = cerca.value.trim().toLowerCase(); let k = 0;
+      lista.forEach((s) => { const ok = trovaPer(s, t, critCerca); el.querySelector(`.sg-tras-lista input[value="${s.id}"]`).closest('.sg-tras-r').hidden = !ok; if (ok) k++; });
+      const v = el.querySelector('#trVisti'); v.hidden = !t; v.textContent = k ? `Trovati ${k} su ${lista.length}` : 'Nessun sottogancio trovato'; };
+    cerca.oninput = filtra;
+    crit.onchange = () => { critCerca = crit.value; try { localStorage.setItem('gid_sg_crit', critCerca); } catch (e) {}
+      cerca.placeholder = '🔍 Cerca ' + (CRIT.find((x) => x[0] === critCerca) || CRIT[0])[2]; filtra(); cerca.focus({ preventScroll: true }); };
+    el.querySelector('#trTutti').onclick = () => { el.querySelectorAll('.sg-tras-r:not([hidden]) input').forEach((x) => (x.checked = true)); conta(); };
     el.querySelector('#trNessuno').onclick = () => { el.querySelectorAll('.sg-tras-lista input').forEach((x) => (x.checked = false)); conta(); };
     el.querySelector('#trVai').onclick = async () => {
       const dest = el.querySelector('#trDest').value, ids = scelti();
