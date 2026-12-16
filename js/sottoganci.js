@@ -108,7 +108,7 @@ window.SG = (function () {
   // note da mostrare: quelle dell'ultimo controllo dell'anno che contiene il sottogancio
   function noteDi(S, sg, anno) {
     const g = slotGiri(S, sg.sedeId, anno).filter(Boolean).reverse().find((x) => x.righe[sg.id]);
-    return g ? g.righe[sg.id].note || [] : [];
+    return g ? (g.righe[sg.id].note || []).map((x) => String(x || '').toUpperCase()) : [];
   }
   function ultimoGiro(S, cliId) {
     return giriDi(S, cliId).sort((a, b) => b.data.localeCompare(a.data))[0] || null;
@@ -486,12 +486,12 @@ window.SG = (function () {
       .map((x) => ({ col: SLOT[x.slot - 1].col, data: dataBreve(x.data), cod: x.righe[v.s.id].codici[v.pi] || '' }));
     // fili rotti (solo funi): campo libero nel menu «altro»; il testo va da solo nelle note, non dà giudizio e non fa avanzare
     const fune = (v) => /\bFUN[EI]\b/i.test(v.p.denominazione || '') && UT.puo('ctr.fili');
-    const testoFili = (t) => { t = String(t || '').trim(); if (!t) return ''; if (/^\d+$/.test(t)) return +t === 1 ? '1 filo rotto' : `${+t} fili rotti`; return t; };
+    const testoFili = (t) => { t = String(t || '').trim(); if (!t) return ''; if (/^\d+$/.test(t)) return +t === 1 ? '1 FILO ROTTO' : `${+t} FILI ROTTI`; return t.toUpperCase(); };
     const campoFili = (v, val) => fune(v) ? `<label class="sg2-fili">✂️ Fili rotti<input type="text" data-fili autocomplete="off" enterkeyhint="done" placeholder="n° (va nelle note)" value="${esc(val || '')}"></label>` : '';
     const filiDi = (v) => (g.righe[v.s.id].fili || [])[v.pi] || '';
     // mette o cambia nella nota il pezzo dei fili rotti, lasciando com'è il resto
     const notaConFili = (nota, vecchio, nuovo) => {
-      let n = String(nota || '');
+      let n = String(nota || '').toUpperCase(); vecchio = String(vecchio || '').toUpperCase();
       if (vecchio) { const ix = n.lastIndexOf(vecchio); if (ix >= 0) n = (n.slice(0, ix) + n.slice(ix + vecchio.length)).replace(/^\s*·\s*|\s*·\s*$/g, '').replace(/\s*·\s*·\s*/g, ' · ').trim(); }
       return nuovo ? (n ? n + ' · ' + nuovo : nuovo) : n;
     };
@@ -536,7 +536,7 @@ window.SG = (function () {
                 <button type="button" class="pen" data-pen aria-label="Note">✎</button></div>
               ${v.elim ? msgElim(v) : bottoni('sg2-bt', v)}
               <div class="notina" data-vedi></div>
-              <input class="gi-nota" data-nota placeholder="Note" value="${esc(g.righe[v.s.id].note[v.pi] || '')}" hidden>
+              <input class="gi-nota" data-nota placeholder="Note" value="${esc(String(g.righe[v.s.id].note[v.pi] || '').toUpperCase())}" hidden>
             </div>`).join('')}
             </div></div>`).join('')}
           <p class="nessuno" id="gNessuno" hidden>Nessun sottogancio trovato.</p>
@@ -548,7 +548,7 @@ window.SG = (function () {
 
         <div class="card sg2-ng">
           <h2>Note generali (in fondo all'elenco)</h2>
-          <textarea name="noteGenerali" rows="3" placeholder="Una riga per ogni nota (massimo 7 righe)">${esc(g.noteGenerali || '')}</textarea>
+          <textarea name="noteGenerali" rows="3" placeholder="Una riga per ogni nota (massimo 7 righe)">${esc(String(g.noteGenerali || '').toUpperCase())}</textarea>
         </div>
         <div class="azioni-form sg2-azz">
           <a class="link" href="#/sottoganci/c/${cliId}?anno=${anno}">📂 Cartella del cliente</a><span class="grow"></span>
@@ -601,7 +601,7 @@ window.SG = (function () {
       alt.classList.toggle('on', !!extra); alt.className = 'cod-btn altro ' + (extra ? 'on ' + classeCod(cod) : '');
       alt.textContent = extra ? cod + ' ▾' : 'altro ▾';
     };
-    const mostraNota = (box, testo) => { const vd = box.querySelector('[data-vedi]'); vd.textContent = testo ? '📝 ' + testo : ''; vd.hidden = !testo; };
+    const mostraNota = (box, testo) => { const vd = box.querySelector('[data-vedi]'); vd.textContent = testo ? '📝 ' + String(testo).toUpperCase() : ''; vd.hidden = !testo; };
     const evidenzia = () => { el.querySelectorAll('.sg2-gi').forEach((b) => b.classList.toggle('ora', b.dataset.k === voci[corrente]?.key)); if (voci[corrente]) apri(voci[corrente].s.id, true); };
     const setCod = (i, cod) => {
       const v = voci[i]; if (v.elim) cod = '\\';
@@ -681,7 +681,7 @@ window.SG = (function () {
       if (fi) { fi.oninput = () => scriviFili(v, fi.value); fi.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); fi.blur(); } }; }
       const nota = box.querySelector('[data-nota]');
       box.querySelector('[data-pen]').onclick = () => { nota.hidden = !nota.hidden; if (!nota.hidden) nota.focus(); };
-      nota.oninput = () => { g.righe[v.s.id].note[v.pi] = nota.value; toccati.add('n:' + v.key); scriviBozza(); mostraNota(box, nota.hidden ? nota.value : ''); };
+      nota.oninput = () => { g.righe[v.s.id].note[v.pi] = nota.value.toUpperCase(); toccati.add('n:' + v.key); scriviBozza(); mostraNota(box, nota.hidden ? nota.value : ''); };
       nota.onblur = () => { if (nota.value.trim()) { nota.hidden = true; mostraNota(box, nota.value.trim()); } };
       mostraNota(box, g.righe[v.s.id].note[v.pi]);
       if (g.righe[v.s.id].codici[v.pi]) setCod(i, g.righe[v.s.id].codici[v.pi]); else segnaBottoni(box, '');
@@ -697,7 +697,7 @@ window.SG = (function () {
     const uno = el.querySelector('#uno');
     function disegnaUno() {
       if (!voci.length) { uno.innerHTML = '<p class="nessuno">Nessun sottogancio.</p>'; return; }
-      const v = voci[corrente], cod = g.righe[v.s.id].codici[v.pi], nota = g.righe[v.s.id].note[v.pi] || '';
+      const v = voci[corrente], cod = g.righe[v.s.id].codici[v.pi], nota = String(g.righe[v.s.id].note[v.pi] || '').toUpperCase();
       uno.innerHTML = `
         <div class="u-pos">${corrente + 1} di ${voci.length}</div>
         <div class="u-num">${esc(numVis(v.s))}</div>
@@ -723,7 +723,7 @@ window.SG = (function () {
       const ni = uno.querySelector('[data-unotain]'), ufi = uno.querySelector('[data-fili]');
       if (ufi) { ufi.oninput = () => { scriviFili(v, ufi.value); ni.value = g.righe[v.s.id].note[v.pi]; const nt = uno.querySelector('.notina'); if (nt) { nt.textContent = '📝 ' + ni.value; nt.hidden = !ni.value; } }; ufi.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); ufi.blur(); } }; }
       uno.querySelector('[data-unota]').onclick = () => { ni.hidden = !ni.hidden; if (!ni.hidden) ni.focus(); };
-      ni.oninput = () => { g.righe[v.s.id].note[v.pi] = ni.value; toccati.add('n:' + v.key); scriviBozza(); const r = riga(v.key); r.querySelector('[data-nota]').value = ni.value; mostraNota(r, ni.value); };
+      ni.oninput = () => { g.righe[v.s.id].note[v.pi] = ni.value.toUpperCase(); toccati.add('n:' + v.key); scriviBozza(); const r = riga(v.key); r.querySelector('[data-nota]').value = ni.value; mostraNota(r, ni.value); };
       const vai = (d) => { let j = corrente; do { j += d; } while (j >= 0 && j < voci.length && !visibile(j)); if (j >= 0 && j < voci.length) { corrente = j; evidenzia(); disegnaUno(); } };
       uno.querySelector('[data-uprec]').onclick = () => vai(-1);
       uno.querySelector('[data-usalta]').onclick = () => vai(1);
@@ -802,9 +802,9 @@ window.SG = (function () {
       const firma = t.firmaDi === g.firmaDi && g.firmaTecnico && esistente ? g.firmaTecnico : t.firma;
       if (finisci && !firma && !UI.conferma(`${t.firmatario} non ha ancora salvato la firma nel profilo: sull'elenco non comparirà. Salvare lo stesso?`)) return;
       if (finisci) mancanti.forEach((i) => setCod(i, 'NC'));
-      voci.forEach((v) => (g.righe[v.s.id].note[v.pi] = (g.righe[v.s.id].note[v.pi] || '').trim()));
+      voci.forEach((v) => (g.righe[v.s.id].note[v.pi] = (g.righe[v.s.id].note[v.pi] || '').trim().toUpperCase()));
       Object.assign(g, {
-        data: f.data.value || oggi(), tecnici: conAltri(t.tecnici), tecnico: t.tecnico, firmaDi: t.firmaDi, noteGenerali: f.noteGenerali.value.trim() || (remoto()?.noteGenerali || ''),
+        data: f.data.value || oggi(), tecnici: conAltri(t.tecnici), tecnico: t.tecnico, firmaDi: t.firmaDi, noteGenerali: f.noteGenerali.value.trim().toUpperCase() || (remoto()?.noteGenerali || ''),
         firmaTecnico: firma, chiuso: finisci ? true : !!(esistente && esistente.chiuso !== false && !mancanti.length)
       });
       const tocc = new Set(toccati); toccati.clear();
@@ -823,9 +823,9 @@ window.SG = (function () {
       clearTimeout(tSalva); fondi(false);
       const t = leggiTecnici(); if (!t.tecnici.length) return false;   // senza tecnico non posso salvare: l'app chiede conferma
       const mancanti = voci.filter((v) => !g.righe[v.s.id].codici[v.pi]).length;
-      voci.forEach((v) => (g.righe[v.s.id].note[v.pi] = (g.righe[v.s.id].note[v.pi] || '').trim()));
+      voci.forEach((v) => (g.righe[v.s.id].note[v.pi] = (g.righe[v.s.id].note[v.pi] || '').trim().toUpperCase()));
       const firma = t.firmaDi === g.firmaDi && g.firmaTecnico && esistente ? g.firmaTecnico : t.firma;
-      const d = JSON.parse(JSON.stringify(Object.assign(g, { data: f.data.value || oggi(), tecnici: conAltri(t.tecnici), tecnico: t.tecnico, firmaDi: t.firmaDi, noteGenerali: f.noteGenerali.value.trim() || (remoto()?.noteGenerali || ''),
+      const d = JSON.parse(JSON.stringify(Object.assign(g, { data: f.data.value || oggi(), tecnici: conAltri(t.tecnici), tecnico: t.tecnico, firmaDi: t.firmaDi, noteGenerali: f.noteGenerali.value.trim().toUpperCase() || (remoto()?.noteGenerali || ''),
         firmaTecnico: firma, chiuso: !!(esistente && esistente.chiuso !== false && !mancanti) })));
       UI.salva('giriSottoganci', d).then(() => { try { localStorage.removeItem(KB); } catch (e) {} }).then(() => UI.toast(`💾 Salvato da solo · ${fatti()}/${items.length} sottoganci fatti${d.chiuso ? '' : ' (in corso)'}`, 'ok')).catch(() => {});
       sporco = false; return true;

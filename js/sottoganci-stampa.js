@@ -51,7 +51,7 @@ window.SGStampa = (function () {
         return `<td${rs} class="${({ D: 'p-esD', DE: 'p-esDE', E: 'p-esE' })[c] || ''}"${c.length > 3 ? ' data-adatta="0.4" data-righe="1"' : ''}>${esc(c)}</td>`;
       }).join('');
       return `<tr style="height:${H_R}mm" class="${ultima ? '' : 'p-sub'}${j < L.length - 1 ? ' p-subdim' : ''}">${fisse}${den}<td data-adatta="0.4" data-righe="1">${esc(dim)}</td>${fisse2}
-        <td class="p-sp"></td>${cod}<td class="p-sp"></td>${j === 0 ? `<td${rs} class="p-nota" data-adatta="0.4" data-righe="2">${esc(note[i] || '')}</td>` : ''}</tr>`;
+        <td class="p-sp"></td>${cod}<td class="p-sp"></td>${j === 0 ? `<td${rs} class="p-nota" data-adatta="0.4" data-righe="2">${esc(String(note[i] || '').toUpperCase())}</td>` : ''}</tr>`;
     }).join('')).join('');
   }
   const rigaVuota = () => `<tr style="height:${H_R}mm"><td></td><td></td><td></td><td></td><td></td><td></td><td class="p-sp"></td><td></td><td></td><td></td><td></td><td class="p-sp"></td><td></td></tr>`;
@@ -72,7 +72,7 @@ window.SGStampa = (function () {
   }
 
   function piede(top, giri, noteGenerali, firma) {
-    const righeNote = (noteGenerali || '').split('\n').slice(0, 7);
+    const righeNote = String(noteGenerali || '').toUpperCase().split('\n').slice(0, 7);
     while (righeNote.length < 7) righeNote.push('');
     const y = (d) => `top:${(top + d).toFixed(2)}mm`;
     return `

@@ -544,7 +544,7 @@ window.CTR = (function () {
             : '<p class="muted">Nessuna osservazione.</p>'}
         </div>
         ${!sl() || scV.noteInterne ? `<div class="card"><div class="card-head"><h2>📝 Note Gru Impianti ${anno} ${info('Appunti nostri: NON compaiono sulla scheda stampata o inviata al cliente.')}</h2></div>
-          <textarea id="noteInt" rows="3" data-libero placeholder="appunti per noi…" ${sl() ? 'readonly' : ''}>${esc(scV.noteInterne || '')}</textarea>
+          <textarea id="noteInt" rows="3" placeholder="APPUNTI PER NOI…" ${sl() ? 'readonly' : ''}>${esc(String(scV.noteInterne || '').toUpperCase())}</textarea>
           ${sl() ? '' : '<div class="azioni-form"><span class="grow"></span><button type="button" class="btn ghost small" id="btnNoteInt">Salva note</button></div>'}</div>` : ''}
         ${sc?.noteVecchie ? `<div class="card"><div class="card-head"><h2>Note dal programma vecchio ${info('Note interne scritte sul programma vecchio per questo impianto in quest\'anno. Non compaiono sulla scheda del cliente. Se servono, spostale nelle note Gru Impianti; altrimenti eliminale.')}</h2></div><p class="note-vecchie">${esc(sc.noteVecchie)}</p>
           ${sl() ? '' : '<div class="azioni-form"><button type="button" class="btn ghost small danger" id="btnVecchieVia">🗑 Elimina</button><span class="grow"></span><button type="button" class="btn ghost small" id="btnVecchieSposta">↧ Sposta nelle note Gru Impianti</button></div>'}</div>` : ''}
@@ -581,7 +581,7 @@ window.CTR = (function () {
     }));
     const togliVecchie = async (sposta) => {
       const d = JSON.parse(JSON.stringify(sc));
-      if (sposta) { const ora = (el.querySelector('#noteInt')?.value || d.noteInterne || '').trim(); d.noteInterne = [ora, d.noteVecchie.trim()].filter(Boolean).join('\n'); }
+      if (sposta) { const ora = (el.querySelector('#noteInt')?.value || d.noteInterne || '').trim().toUpperCase(); d.noteInterne = [ora, d.noteVecchie.trim()].filter(Boolean).join('\n'); }
       delete d.noteVecchie; await UI.salva('schedeControllo', d); UI.toast(sposta ? 'Note spostate nelle note Gru Impianti' : 'Note del programma vecchio eliminate', 'ok');
     };
     el.querySelector('#btnVecchieVia')?.addEventListener('click', () => { if (UI.conferma('Eliminare definitivamente le note del programma vecchio di questo impianto (anno ' + anno + ')?')) togliVecchie(false); });
@@ -589,7 +589,7 @@ window.CTR = (function () {
     el.querySelector('#btnNoteInt')?.addEventListener('click', async () => {
       const t = el.querySelector('#noteInt').value.trim();
       const d = JSON.parse(JSON.stringify(scV));
-      d.noteInterne = t; await UI.salva('schedeControllo', d); UI.toast('Note salvate', 'ok');
+      d.noteInterne = String(t || '').toUpperCase(); await UI.salva('schedeControllo', d); UI.toast('Note salvate', 'ok');
     });
     el.querySelectorAll('[data-oss]').forEach((b) => (b.onclick = () => toggleOss(S, scV, b.dataset.oss)));
     // correggere a mano il testo (anche di un'osservazione già sistemata) e la data dell'OK
@@ -795,7 +795,7 @@ window.CTR = (function () {
         </div>
         <div class="card">
           <h2>📝 Note Gru Impianti ${info('Appunti nostri su questo impianto per quest\'anno: NON compaiono sulla scheda stampata o inviata al cliente.')}</h2>
-          <textarea name="noteInterne" rows="3" data-libero placeholder="es. portare ricambio freno, chiedere chiavi al capoturno…">${esc(sc.noteInterne || '')}</textarea>
+          <textarea name="noteInterne" rows="3" placeholder="ES. PORTARE RICAMBIO FRENO, CHIEDERE CHIAVI AL CAPOTURNO…">${esc(String(sc.noteInterne || '').toUpperCase())}</textarea>
         </div>
         ${sl() || fsAperta ? '' : `<div class="card vis-fs">
           <button type="button" class="btn ghost" id="btnFsp">⛔ Impianto fuori servizio provvisorio</button>

@@ -373,7 +373,7 @@ em.c-e { background: #ffef00; color: #8a1b12; } em.c-s { background: var(--info-
 .p-logo { position: absolute; left: 27.3mm; top: 17.2mm; width: 28.7mm; height: 17.4mm; object-fit: contain; }
 .p-box { position: absolute; left: 66.0mm; top: 17.2mm; width: 158.5mm; height: 17.4mm; border: .3mm solid #000; border-bottom: 0; }
 .p-box-fondo { position: absolute; left: 91.6mm; top: 34.45mm; width: 132.9mm; border-top: .3mm solid #000; }
-.p-box-tick { position: absolute; left: 66.0mm; top: 34.45mm; width: 1.4mm; border-top: .3mm solid #000; }
+.p-box-tick { position: absolute; left: 66.0mm; top: 34.45mm; width: 25.9mm; border-top: .3mm solid #000; }
 .p-logo30 { position: absolute; left: 66.6mm; top: 17.6mm; width: 24.4mm; height: 16.6mm; object-fit: fill; }
 .p-titolo { position: absolute; left: 66.0mm; width: 158.5mm; top: 21.0mm; text-align: center; font-weight: 700; font-size: 21pt; line-height: 10mm; white-space: pre; }
 .p-cliente { position: absolute; left: 224.5mm; width: 46mm; top: 17.3mm; text-align: center; font-size: 12.9pt; line-height: 6mm; white-space: nowrap; }

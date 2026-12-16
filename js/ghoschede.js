@@ -180,7 +180,7 @@ window.GHOS = (function () {
             ${VOCI[g].map((t, n) => voce(g, n + 1, t)).join('')}</div>`).join('')}
         <div class="card">
           <div class="card-head"><h2>Note generali ${info('Escono su un secondo foglio attaccato alla scheda (anche nel PDF per email). Se le lasci vuote il secondo foglio non c\'è.')}</h2></div>
-          <textarea id="cNoteGen" rows="5" data-libero placeholder="note generali sul controllo, lavori consigliati, ricambi da ordinare…" ${sola ? 'readonly' : ''}>${esc(c.noteGenerali || '')}</textarea>
+          <textarea id="cNoteGen" rows="5" placeholder="NOTE GENERALI SUL CONTROLLO, LAVORI CONSIGLIATI, RICAMBI DA ORDINARE…" ${sola ? 'readonly' : ''}>${esc(String(c.noteGenerali || '').toUpperCase())}</textarea>
         </div>
         <div class="card">
           <div class="card-head"><h2>Timbro e firma</h2></div>
@@ -196,7 +196,7 @@ window.GHOS = (function () {
       collega();
     };
     const leggi = () => {
-      c.noteGenerali = (el.querySelector('#cNoteGen')?.value || '').trim();
+      c.noteGenerali = (el.querySelector('#cNoteGen')?.value || '').trim().toUpperCase();
       c.data = el.querySelector('#cData').value || c.data; c.anno = +c.data.slice(0, 4); c.trimestre = +el.querySelector('#cTrim').value;
       el.querySelectorAll('.ghs-v').forEach((r) => { const k = r.dataset.k, n = r.querySelector('.ghs-n').value.trim(); c.voci[k] = { ...(c.voci[k] || {}), n }; if (!c.voci[k].s && !n) delete c.voci[k]; });
     };
@@ -300,7 +300,7 @@ window.GHOS = (function () {
       <div class="ghs-f2-rif"><b>Controllo eseguito presso:</b> ${esc([g.nome, [g.indirizzo, g.citta].filter(Boolean).join(' - ')].filter(Boolean).join(' – '))}<br>
         <b>Gru:</b> ${esc([nomeGru(i), i.matricola ? 'matricola ' + i.matricola : '', i.matricolaIspesl ? 'ISPESL ' + i.matricolaIspesl : ''].filter(Boolean).join(' · '))}<br>
         <b>Controllo del</b> ${fmt(c.data)} · ${c.trimestre}° trimestre ${c.anno}</div>
-      <div class="ghs-f2-txt">${esc(c.noteGenerali || '')}</div>
+      <div class="ghs-f2-txt">${esc(String(c.noteGenerali || '').toUpperCase())}</div>
     </div>`;
     h += `<div class="r2-b" style="left:108mm;top:270mm;width:90mm;height:16mm"></div><div class="r2-b" style="left:108mm;top:270mm;width:32mm;height:16mm"></div>
       <div class="r2-t c ghs-lab" style="left:108mm;top:270mm;width:32mm;height:16mm">Timbro e firma:</div>`;
