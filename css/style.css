@@ -2249,3 +2249,6 @@ a.ct-riga { text-decoration: none; color: inherit; }
 textarea.sg-dim { resize: none; overflow: hidden; min-height: 0; line-height: 1.35; font: inherit; text-transform: uppercase; }
 .p-tab tr.p-subdim td { border-bottom-color: #bfbfbf; }
 #parti .parte { align-items: start; }
+/* sottogancio senza numero */
+.sg-numbox { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.sg-numbox .sg-senza { font-size: .85rem; margin: 0; }

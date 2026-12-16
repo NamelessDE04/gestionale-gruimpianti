@@ -18,7 +18,15 @@ window.SG = (function () {
 
   // data "2026-04-02" -> "2/4/26" (come sull'elenco cartaceo)
   const dataBreve = (s) => { if (!s) return ''; const [y, m, d] = s.split('-'); return `${+d}/${+m}/${y.slice(2)}`; };
-  const ordinaNum = (a, b) => a.numero.localeCompare(b.numero, 'it', { numeric: true, sensitivity: 'base' });
+  // accessori SENZA NUMERO: nell'elenco vanno subito dopo il numero scelto («dopo»), oppure in fondo
+  const FONDO = '\uffff';
+  const chiaveNum = (s) => (s.senzaNumero ? s.dopo || FONDO : s.numero || '');
+  const ordinaNum = (a, b) => {
+    const ka = chiaveNum(a), kb = chiaveNum(b);
+    if (ka !== kb) return ka === FONDO ? 1 : kb === FONDO ? -1 : ka.localeCompare(kb, 'it', { numeric: true, sensitivity: 'base' }) || (a.senzaNumero ? 1 : 0) - (b.senzaNumero ? 1 : 0);
+    return (a.senzaNumero ? 1 : 0) - (b.senzaNumero ? 1 : 0) || (a.ordineSN || 0) - (b.ordineSN || 0);
+  };
+  const numVis = (s) => (s.senzaNumero ? '—' : s.numero);   // a schermo; in stampa la casella resta vuota
 
   // testo su cui cercare: numero, componenti, portata, ubicazione, certificato
   // ricerca: se scrivi solo un numero (es. 78, 078, 70a) trova SOLO quel sottogancio; altrimenti cerca nel testo
@@ -210,7 +218,7 @@ window.SG = (function () {
         <div class="sg2-lista">
           ${items.length ? items.map((s) => `
             <a class="sg2-riga ${s.dismesso ? 'dismesso' : ''}" href="#/sottoganci/s/${s.id}">
-              <span class="n">${esc(s.numero)}</span>
+              <span class="n">${esc(numVis(s))}</span>
               <span class="d">${esc(s.parti[0].denominazione)}${s.parti.length > 1 ? ` <small class="muted">${s.primaTitolo ? '' : '+ '}${s.parti.length - 1} comp.</small>` : ''}
                 <small>${[String(s.parti[0].dimensioni || '').replace(/\n/g, ' / '), s.portata, s.ubicazione, t && s.certificato && 'cert. ' + s.certificato].filter(Boolean).map(esc).join(' · ')}</small></span>
               <span class="es">${sl.map((g, i) => { const r = g?.righe[s.id]; if (!r) return ''; const cc = idxG(s).map((k) => r.codici[k]).filter(Boolean);
@@ -328,9 +336,11 @@ window.SG = (function () {
 
     el.innerHTML = `
       <form class="sg form card" id="fSg" novalidate>
-        <h1>${id ? 'Sottogancio ' + esc(s.numero) : 'Nuovo sottogancio'} <small class="muted">${esc(nomeCliente(c))}</small></h1>
+        <h1>${id ? (s.senzaNumero ? 'Accessorio senza numero' : 'Sottogancio ' + esc(s.numero)) : 'Nuovo sottogancio'} <small class="muted">${esc(nomeCliente(c))}</small></h1>
         <div class="tre">
-          <label>N° (univoco) *<input name="numero" required value="${esc(s.numero)}"></label>
+          <div class="sg-numbox"><label id="lNum" ${s.senzaNumero ? 'hidden' : ''}>N° (univoco) *<input name="numero" value="${esc(s.senzaNumero ? '' : s.numero)}"></label>
+            <label id="lDopo" ${s.senzaNumero ? '' : 'hidden'}>Nell'elenco va dopo il n°<select name="dopo"><option value="">in fondo all'elenco</option>${S.sottoganci.filter((x) => x.sedeId === s.sedeId && !x.senzaNumero && x.id !== s.id).sort(ordinaNum).map((x) => `<option value="${esc(x.numero)}" ${s.dopo === x.numero ? 'selected' : ''}>${esc(x.numero)} · ${esc((x.parti[0] || {}).denominazione || '')}</option>`).join('')}</select></label>
+            <label class="check sg-senza"><input type="checkbox" name="senzaNumero" ${s.senzaNumero ? 'checked' : ''}> Senza numero ${UI.info('Per gli accessori che sul foglio non hanno un numero progressivo (es. un gancio montato su un sollevatore). Si controllano come gli altri, in stampa la casella del N° resta vuota e stanno subito dopo l\'accessorio che scegli.')}</label></div>
           <label>Portata<input name="portata" value="${esc(s.portata)}" placeholder="es. 3550 KG"></label>
           <label>Ubicazione<input name="ubicazione" value="${esc(s.ubicazione)}" placeholder="es. CP5"></label>
         </div>
@@ -371,13 +381,14 @@ window.SG = (function () {
       el.querySelector('#boxTitolo').hidden = s.parti.length < 2;
     };
     disegna();
+    f.senzaNumero.onchange = () => { const v = f.senzaNumero.checked; el.querySelector('#lNum').hidden = v; el.querySelector('#lDopo').hidden = !v; };
     el.querySelector('#btnParte').onclick = () => { leggiParti(); s.parti.push({ denominazione: '', dimensioni: '' }); disegna(); };
 
     f.onsubmit = async (e) => {
       e.preventDefault(); leggiParti();
-      const numero = f.numero.value.trim();
-      if (!numero) return UI.toast('Manca il numero', 'err');
-      if (S.sottoganci.some((x) => x.id !== s.id && x.sedeId === s.sedeId && x.numero.toLowerCase() === numero.toLowerCase()))
+      const senza = f.senzaNumero.checked, numero = senza ? '' : f.numero.value.trim();
+      if (!senza && !numero) return UI.toast('Manca il numero (oppure spunta «Senza numero»)', 'err');
+      if (!senza && S.sottoganci.some((x) => x.id !== s.id && x.sedeId === s.sedeId && x.numero.toLowerCase() === numero.toLowerCase()))
         return UI.toast(`Il numero ${numero} esiste già per questo cliente`, 'err');
       const tenuti = s.parti.filter((p, i) => i === 0 || p.denominazione.trim() || p.dimensioni.trim());
       const da = tenuti.map((p) => p._o);   // per ogni riga nuova: da quale riga di prima arriva (undefined = aggiunta)
@@ -392,6 +403,8 @@ window.SG = (function () {
           await UI.salva('giriSottoganci', g);
         }
       }
+      if (senza) Object.assign(s, { senzaNumero: true, dopo: f.dopo.value, ordineSN: s.ordineSN || Date.now() });
+      else { delete s.senzaNumero; delete s.dopo; delete s.ordineSN; }
       Object.assign(s, { numero, portata: f.portata.value.trim(), ubicazione: f.ubicazione.value.trim(), certificato: f.certificato.value.trim(), dismesso: f.dismesso.checked,
         primaTitolo: s.parti.length > 1 && f.primaTitolo.checked });
       if (s.primaTitolo && !orig?.primaTitolo) await togliGiudiziTitolo(S, [s]);
@@ -405,7 +418,7 @@ window.SG = (function () {
       for (const g of giriDi(S, s.sedeId).filter((g) => g.righe[s.id])) { delete g.righe[s.id]; await UI.salva('giriSottoganci', g); }
       await Backend.remove('sottoganci', s.id); location.hash = '#/sottoganci/c/' + s.sedeId;
     };
-    return { titolo: id ? 'Sottogancio ' + s.numero : 'Nuovo sottogancio', indietro: '#/sottoganci/c/' + s.sedeId, live: false };
+    return { titolo: id ? (s.senzaNumero ? 'Senza numero' : 'Sottogancio ' + s.numero) : 'Nuovo sottogancio', indietro: '#/sottoganci/c/' + s.sedeId, live: false };
   }
 
   // ---------- CONTROLLO TRIMESTRALE (giro) ----------
@@ -491,13 +504,13 @@ window.SG = (function () {
         <div class="sg2-lista giro-lista" id="gDaFare">
           ${items.map((s) => `<div class="sg2-grp ${s.parti.length > 1 ? 'multi' : ''}" data-g="${s.id}">
             ${s.parti.length > 1 ? `<button type="button" class="sg2-grp-h" data-gh>
-              <b class="n">${esc(s.numero)}</b>
+              <b class="n">${esc(numVis(s))}</b>
               <span class="d">${esc(s.parti[0].denominazione)}<small>${[idxG(s).length + (idxG(s).length === 1 ? ' componente' : ' componenti'), s.portata, s.ubicazione].filter(Boolean).map(esc).join(' · ')}</small></span>
               <span class="sg2-grp-st" data-gst></span><span class="sg2-grp-fr">▸</span></button>` : ''}
             <div class="sg2-grp-b">
           ${voci.filter((v) => v.s === s).map((v) => `
             <div class="sg2-gi gi-parte" data-k="${v.key}">
-              <div class="h"><b class="n ${v.pi ? 'comp' : ''}">${esc(v.s.numero)}</b>
+              <div class="h"><b class="n ${v.pi ? 'comp' : ''}">${esc(numVis(v.s))}</b>
                 <span class="d">${esc(v.p.denominazione)}<small>${sub(v)}${prima(v) ? ` · prima: <em class="${classeCod(prima(v))}">${esc(prima(v))}</em>` : ''}</small></span>
                 <button type="button" class="pen" data-pen aria-label="Note">✎</button></div>
               ${v.elim ? msgElim(v) : bottoni('sg2-bt', v)}
@@ -655,7 +668,7 @@ window.SG = (function () {
       const v = voci[corrente], cod = g.righe[v.s.id].codici[v.pi], nota = g.righe[v.s.id].note[v.pi] || '';
       uno.innerHTML = `
         <div class="u-pos">${corrente + 1} di ${voci.length}</div>
-        <div class="u-num">${esc(v.s.numero)}</div>
+        <div class="u-num">${esc(numVis(v.s))}</div>
         <div class="u-den">${esc(v.p.denominazione)}</div>
         <div class="u-dim">${sub(v)}</div>
         ${(() => { const st = storicoVoce(v); return st.length ? `<div class="u-storia"><small>controlli precedenti</small><div>${st.map((x) => `<span class="u-st" style="--c:${x.col}"><i>${esc(x.data)}</i><em class="${classeCod(x.cod)}">${esc(x.cod || '—')}</em></span>`).join('')}</div></div>` : '<div class="u-prima">nessun controllo precedente</div>'; })()}
@@ -776,7 +789,7 @@ window.SG = (function () {
         </div>
         <div class="sg2-lista">${lista.map((s) => `
           <label class="sg2-riga sg-tit-riga"><input type="checkbox" data-sid="${s.id}" ${spunta(s) ? 'checked' : ''}>
-            <span class="n">${esc(s.numero)}</span>
+            <span class="n">${esc(numVis(s))}</span>
             <span class="d"><b>${esc(s.parti[0].denominazione)}</b>${sembraTitolo(S, s) && s.primaTitolo === undefined ? ' <span class="pill st-scadenza">consigliato</span>' : ''}
               <small>sotto: ${s.parti.slice(1).map((p) => esc(p.denominazione)).join(' · ')}</small></span></label>`).join('') || '<p class="nessuno">Nessun sottogancio composto in questa cartella.</p>'}</div>
         ${lista.length ? `<div class="azioni-form sticky"><a class="btn ghost" href="#/sottoganci/c/${cliId}">Annulla</a><span class="grow"></span><button class="btn big" id="tSalva">Salva</button></div>` : ''}
