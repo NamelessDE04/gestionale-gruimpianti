@@ -2252,3 +2252,8 @@ textarea.sg-dim { resize: none; overflow: hidden; min-height: 0; line-height: 1.
 /* sottogancio senza numero */
 .sg-numbox { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .sg-numbox .sg-senza { font-size: .85rem; margin: 0; }
+/* controllo sottoganci: cerca per (numero, nome, dimensioni…) */
+.sg2-cerca { display: flex; flex: 1 1 auto; min-width: 0; }
+.sg2-cerca select { flex: 0 0 auto; width: auto; max-width: 112px; margin: 0; border-radius: 12px 0 0 12px; border-right: 0; padding: 0 6px; font-weight: 700; font-size: .85rem; background: #e8eef7; color: var(--navy); }
+.sg2-cerca .cerca { border-radius: 0 12px 12px 0; }
+@media (max-width: 520px) { .sg2-barra { flex-wrap: wrap; } .sg2-cerca { flex-basis: 100%; } .sg2-barra > .btn { margin-left: auto; } }

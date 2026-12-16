@@ -34,6 +34,12 @@ window.SG = (function () {
   const pareNumero = (t) => /^\s*\d+\s*[a-z]?\s*$/i.test(t);
   // nel controllo in corso: n° o testo, senza certificati
   const trovaSg = (s, t) => !t || (pareNumero(t) ? normNum(s.numero) === normNum(t) : testoSg(s, false).includes(t));
+  // ricerca nel controllo: si sceglie in quale campo cercare
+  const CRIT = [['tutto', 'Tutto', 'n° o nome'], ['numero', 'N°', 'numero'], ['nome', 'Nome', 'nome'], ['dim', 'Dimensioni', 'dimensioni'], ['cert', 'Certificato', 'n° certificato'], ['portata', 'Portata', 'portata'], ['ubic', 'Ubicazione', 'ubicazione']];
+  let critCerca = 'tutto'; try { critCerca = localStorage.getItem('gid_sg_crit') || 'tutto'; } catch (e) {}
+  const campoCrit = (s, c) => ({ nome: s.parti.map((p) => p.denominazione).join(' '), dim: s.parti.map((p) => p.dimensioni).join(' '), cert: s.certificato, portata: s.portata, ubic: s.ubicazione })[c];
+  const trovaPer = (s, t, c) => !t || (c === 'tutto' ? trovaSg(s, t) : c === 'numero' ? !s.senzaNumero && normNum(s.numero) === normNum(t)
+    : String(campoCrit(s, c) || '').toLowerCase().replace(/\s+/g, ' ').includes(t) || (c !== 'nome' && normNum(campoCrit(s, c)).includes(normNum(t)) && !!normNum(t)));
   // nella cartella: anche il n° di certificato (se il numero non è un n° progressivo, lo cerca nei certificati)
   const trovaInCartella = (lista, t) => {
     if (!t) return lista;
@@ -435,7 +441,7 @@ window.SG = (function () {
     const precedente = giriDi(S, cliId).filter((g) => g.anno < anno || (g.anno === anno && g.slot < slotN))
       .sort((a, b) => (b.anno - a.anno) || (b.slot - a.slot))[0] || null;
     const g = esistente ? JSON.parse(JSON.stringify(esistente)) : {
-      id: uid(), sedeId: cliId, clienteId: c.clienteId, anno, slot: slotN, data: oggi(), tecnici: [], tecnico: '', righe: {},
+      id: `gs-${cliId}-${anno}-${slotN}`, sedeId: cliId, clienteId: c.clienteId, anno, slot: slotN, data: oggi(), tecnici: [], tecnico: '', righe: {},
       noteGenerali: precedente && precedente.anno === anno ? precedente.noteGenerali || '' : '', firmaTecnico: null
     };
     const items = elenco(S, cliId, anno).filter((s) => !s.dismesso || g.righe[s.id]);
@@ -479,6 +485,7 @@ window.SG = (function () {
       const r = g.righe[v.s.id]; r.fili = r.fili || v.s.parti.map(() => '');
       const vecchio = testoFili(r.fili[v.pi]) || (String(r.note[v.pi] || '').match(/\b\d+ fil[io] rott[oi]\b/i) || [''])[0]; r.fili[v.pi] = val;
       r.note[v.pi] = notaConFili(r.note[v.pi], vecchio, testoFili(val));
+      toccati.add('n:' + v.key); toccati.add('f:' + v.key);
       const box = riga(v.key); box.querySelector('[data-nota]').value = r.note[v.pi]; mostraNota(box, r.note[v.pi]);
       const fb = box.querySelector('[data-fili]'); if (fb && fb.value !== val) fb.value = val;
       sporco = true;
@@ -496,7 +503,7 @@ window.SG = (function () {
           ${UT.campoTecnici((g.tecnici || []).map((t) => t.id), g.firmaDi)}
         </details>
         <div class="sg2-barra">
-          <input type="search" id="gCerca" class="cerca" placeholder="🔍 Cerca n° o nome" autocomplete="off">
+          <span class="sg2-cerca"><select id="gCrit" aria-label="Cerca per">${CRIT.map(([k, l]) => `<option value="${k}" ${critCerca === k ? 'selected' : ''}>${l}</option>`).join('')}</select><input type="search" id="gCerca" class="cerca" placeholder="🔍 Cerca ${(CRIT.find((x) => x[0] === critCerca) || CRIT[0])[2]}" autocomplete="off"></span>
           <button type="button" class="btn ghost small" id="btnModo">${modoGiro === 'elenco' ? '▢ Una alla volta' : '☰ Elenco'}</button>
           ${UI.info('Tocca il giudizio di ogni sottogancio: la pagina passa da sola al prossimo. «altro» apre gli altri giudizi (S, SU, \\, NC), la matita ✎ le note. Con tanti accessori scrivi il numero nella ricerca: dopo il giudizio la ricerca si svuota e puoi scrivere subito il numero successivo. Con «Una alla volta» vedi un sottogancio per volta a tutto schermo. Un componente segnato «\\» (eliminato) resta così nei controlli dopo fino a fine anno; dall\'anno dopo sparisce dall\'elenco. I sottoganci con più componenti sono raggruppati: tocca il numero per aprirli. Quando un sottogancio ha tutti i giudizi va in fondo, sotto «Già controllati»; il contatore in basso conta i sottoganci finiti, non i componenti. Non serve salvare: quando esci (freccia indietro o gesto del telefono) quello che hai fatto si salva da solo e il controllo resta «in corso», poi riprendi da dove eri. «✓ Concludi controllo» lo chiude: quelli lasciati senza giudizio diventano NC (non controllati). «↺ Azzera e ricomincia» (in fondo) cancella tutti i giudizi.')}
         </div>
@@ -545,6 +552,7 @@ window.SG = (function () {
     const riga = (k) => el.querySelector(`.sg2-gi[data-k="${CSS.escape(k)}"]`);
     let corrente = 0;   // indice della voce "a cui sei arrivato" (anche per la scheda singola)
     let sporco = false; // ci sono modifiche non salvate? (se esci senza salvare l'app chiede conferma)
+    const toccati = new Set();   // componenti giudicati / note scritte QUI dall'ultimo salvataggio: il resto lo prendo da chi lavora insieme
     const gruppo = (sid) => el.querySelector(`.sg2-grp[data-g="${CSS.escape(sid)}"]`);
     const apri = (sid, si) => { const gr = gruppo(sid); if (!gr?.classList.contains('multi')) return; gr.classList.toggle('aperto', si); gr.querySelector('.sg2-grp-fr').textContent = si ? '▾' : '▸'; };
     // i sottoganci finiti vanno in fondo, sotto «Già controllati»; gli altri restano in ordine sopra
@@ -574,11 +582,11 @@ window.SG = (function () {
     const evidenzia = () => { el.querySelectorAll('.sg2-gi').forEach((b) => b.classList.toggle('ora', b.dataset.k === voci[corrente]?.key)); if (voci[corrente]) apri(voci[corrente].s.id, true); };
     const setCod = (i, cod) => {
       const v = voci[i]; if (v.elim) cod = '\\';
-      g.righe[v.s.id].codici[v.pi] = cod;
+      g.righe[v.s.id].codici[v.pi] = cod; toccati.add(v.key);
       const box = riga(v.key); segnaBottoni(box, cod);
       box.classList.remove('manca'); box.classList.toggle('fatto', !!cod);
       if (box.querySelector('.sg2-altri')) box.querySelector('.sg2-altri').hidden = true;
-      statoGruppo(v.s); aggiorna(); sporco = true;
+      statoGruppo(v.s); aggiorna(); sporco = true; salvaPresto();
     };
     // dopo il giudizio: se il sottogancio è finito lo chiudo e lo sposto in fondo
     const riordina = (v) => { if (completo(v.s)) { apri(v.s.id, false); } ordina(); };
@@ -591,8 +599,8 @@ window.SG = (function () {
     const cerca = el.querySelector('#gCerca');
     const filtra = () => {
       const t = cerca.value.trim().toLowerCase(); let k = 0;
-      voci.forEach((v) => { const ok = trovaSg(v.s, t); riga(v.key).hidden = !ok; if (ok) k++; });
-      items.forEach((s) => { const ok = !t || trovaSg(s, t); gruppo(s.id).hidden = !ok; if (t && ok) apri(s.id, true); });
+      voci.forEach((v) => { const ok = trovaPer(v.s, t, critCerca); riga(v.key).hidden = !ok; if (ok) k++; });
+      items.forEach((s) => { const ok = !t || trovaPer(s, t, critCerca); gruppo(s.id).hidden = !ok; if (t && ok) apri(s.id, true); });
       if (!t) items.forEach((s) => apri(s.id, voci[corrente]?.s === s));
       el.querySelector('#gNessuno').hidden = !!k;
       el.querySelector('#gTitFatti').hidden = !listaFatti.querySelector('.sg2-grp:not([hidden])');
@@ -649,7 +657,7 @@ window.SG = (function () {
       if (fi) { fi.oninput = () => scriviFili(v, fi.value); fi.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); fi.blur(); } }; }
       const nota = box.querySelector('[data-nota]');
       box.querySelector('[data-pen]').onclick = () => { nota.hidden = !nota.hidden; if (!nota.hidden) nota.focus(); };
-      nota.oninput = () => { g.righe[v.s.id].note[v.pi] = nota.value; mostraNota(box, nota.hidden ? nota.value : ''); };
+      nota.oninput = () => { g.righe[v.s.id].note[v.pi] = nota.value; toccati.add('n:' + v.key); mostraNota(box, nota.hidden ? nota.value : ''); };
       nota.onblur = () => { if (nota.value.trim()) { nota.hidden = true; mostraNota(box, nota.value.trim()); } };
       mostraNota(box, g.righe[v.s.id].note[v.pi]);
       if (g.righe[v.s.id].codici[v.pi]) setCod(i, g.righe[v.s.id].codici[v.pi]); else segnaBottoni(box, '');
@@ -691,7 +699,7 @@ window.SG = (function () {
       const ni = uno.querySelector('[data-unotain]'), ufi = uno.querySelector('[data-fili]');
       if (ufi) { ufi.oninput = () => { scriviFili(v, ufi.value); ni.value = g.righe[v.s.id].note[v.pi]; const nt = uno.querySelector('.notina'); if (nt) { nt.textContent = '📝 ' + ni.value; nt.hidden = !ni.value; } }; ufi.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); ufi.blur(); } }; }
       uno.querySelector('[data-unota]').onclick = () => { ni.hidden = !ni.hidden; if (!ni.hidden) ni.focus(); };
-      ni.oninput = () => { g.righe[v.s.id].note[v.pi] = ni.value; const r = riga(v.key); r.querySelector('[data-nota]').value = ni.value; mostraNota(r, ni.value); };
+      ni.oninput = () => { g.righe[v.s.id].note[v.pi] = ni.value; toccati.add('n:' + v.key); const r = riga(v.key); r.querySelector('[data-nota]').value = ni.value; mostraNota(r, ni.value); };
       const vai = (d) => { let j = corrente; do { j += d; } while (j >= 0 && j < voci.length && !visibile(j)); if (j >= 0 && j < voci.length) { corrente = j; evidenzia(); disegnaUno(); } };
       uno.querySelector('[data-uprec]').onclick = () => vai(-1);
       uno.querySelector('[data-usalta]').onclick = () => vai(1);
@@ -710,10 +718,53 @@ window.SG = (function () {
     el.querySelector('.sg2-dati').addEventListener('change', riassunto); el.querySelector('.sg2-dati').addEventListener('click', () => setTimeout(riassunto, 0));
     if (!esistente) riassunto();
 
+    // ---- cerca per: numero, nome, dimensioni, certificato, portata, ubicazione (o tutto) ----
+    const crit = el.querySelector('#gCrit');
+    crit.onchange = () => { critCerca = crit.value; try { localStorage.setItem('gid_sg_crit', critCerca); } catch (e) {}
+      cerca.placeholder = '🔍 Cerca ' + (CRIT.find((x) => x[0] === critCerca) || CRIT[0])[2]; filtra(); cerca.focus({ preventScroll: true }); };
+
+    // ---- controllo da più dispositivi insieme ----
+    // ognuno giudica sottoganci diversi: prima di salvare prendo dalla versione nel cloud tutto quello che non ho toccato io,
+    // e quando arrivano i giudizi degli altri li mostro anche qui (senza muovere la pagina)
+    const remoto = () => S.giriSottoganci.find((x) => x.id === g.id) || S.giriSottoganci.find((x) => x.sedeId === cliId && x.anno === anno && x.slot === slotN && x.id !== g.id && !esistente);
+    function fondi(ridisegnaQui) {
+      const r = remoto(); if (!r || (r._rev && r._rev === g._rev)) return;
+      if (r.id !== g.id) g.id = r.id;   // un altro dispositivo l'ha iniziato per primo: continuo sul suo
+      const cambiati = new Set();
+      voci.forEach((v) => {
+        const rr = r.righe?.[v.s.id]; if (!rr) return; const mia = g.righe[v.s.id];
+        if (!toccati.has(v.key) && (rr.codici || [])[v.pi] !== undefined && (rr.codici[v.pi] || '') !== (mia.codici[v.pi] || '') && !v.elim) { mia.codici[v.pi] = rr.codici[v.pi] || ''; cambiati.add(v); }
+        if (!toccati.has('n:' + v.key) && (rr.note || [])[v.pi] !== undefined && (rr.note[v.pi] || '') !== (mia.note[v.pi] || '')) { mia.note[v.pi] = rr.note[v.pi] || ''; cambiati.add(v); }
+        if (!toccati.has('f:' + v.key) && rr.fili) { mia.fili = mia.fili || v.s.parti.map(() => ''); mia.fili[v.pi] = rr.fili[v.pi] || ''; }
+      });
+      ['_rev', '_storia', '_base'].forEach((k) => (g[k] = r[k]));   // il prossimo salvataggio parte dalla versione più nuova
+      if (!ridisegnaQui || !cambiati.size) return;
+      cambiati.forEach((v) => {
+        const box = riga(v.key); if (!box) return; const cod = g.righe[v.s.id].codici[v.pi], nt = g.righe[v.s.id].note[v.pi];
+        segnaBottoni(box, cod); box.classList.toggle('fatto', !!cod); box.classList.remove('manca');
+        const na = box.querySelector('[data-nota]'); if (na && document.activeElement !== na) { na.value = nt; mostraNota(box, nt); }
+        statoGruppo(v.s); if (completo(v.s)) apri(v.s.id, false);
+      });
+      ordina(); aggiorna();
+      if (voci[corrente] && g.righe[voci[corrente].s.id].codici[voci[corrente].pi]) { const j = prossimo(corrente); if (j >= 0) corrente = j; }
+      evidenzia(); if (modoGiro === 'uno') disegnaUno();
+      UI.toast(`👥 Aggiornato con il lavoro degli altri (${cambiati.size})`);
+    }
+    // tecnici: quelli scelti qui più quelli che lavorano sugli altri dispositivi
+    const tecIniziali = new Set((esistente?.tecnici || []).map((x) => x.id || x));
+    const conAltri = (mie) => { const ids = new Set(mie.map((x) => x.id || x)); return [...mie, ...((remoto() || {}).tecnici || []).filter((x) => !ids.has(x.id || x) && !tecIniziali.has(x.id || x))]; };
+    const suDati = (e) => { if (!document.body.contains(f)) { window.removeEventListener('gid-dati', suDati); return; } if (e.detail === 'giriSottoganci') fondi(true); };
+    window.addEventListener('gid-dati', suDati);
+    // salvataggio automatico poco dopo ogni giudizio: chi lavora sugli altri dispositivi vede subito i tuoi
+    let tSalva = null;
+    const salvaPresto = () => { clearTimeout(tSalva); tSalva = setTimeout(() => { if (document.body.contains(f) && sporco && !UT.solaLettura()) salvaGiro(false, true); }, 2500); };
+
     // 💾 Salva = salva a metà (si riprende dopo); ✓ Finisci = chiude il controllo: quello senza giudizio diventa NC
-    async function salvaGiro(finisci) {
+    async function salvaGiro(finisci, zitto) {
+      fondi(true);
       const mancanti = voci.map((v, i) => i).filter((i) => !g.righe[voci[i].s.id].codici[voci[i].pi]);
       const t = leggiTecnici();
+      if (!t.tecnici.length && zitto) return;   // senza tecnico il salvataggio automatico aspetta
       if (!t.tecnici.length) { el.querySelector('.sg2-dati').open = true; window.scrollTo({ top: 0, behavior: 'smooth' }); return UI.toast('Scegli almeno un tecnico', 'err'); }
       if (finisci) {
         const msg = mancanti.length
@@ -726,12 +777,14 @@ window.SG = (function () {
       if (finisci) mancanti.forEach((i) => setCod(i, 'NC'));
       voci.forEach((v) => (g.righe[v.s.id].note[v.pi] = (g.righe[v.s.id].note[v.pi] || '').trim()));
       Object.assign(g, {
-        data: f.data.value || oggi(), tecnici: t.tecnici, tecnico: t.tecnico, firmaDi: t.firmaDi, noteGenerali: f.noteGenerali.value.trim(),
+        data: f.data.value || oggi(), tecnici: conAltri(t.tecnici), tecnico: t.tecnico, firmaDi: t.firmaDi, noteGenerali: f.noteGenerali.value.trim() || (remoto()?.noteGenerali || ''),
         firmaTecnico: firma, chiuso: finisci ? true : !!(esistente && esistente.chiuso !== false && !mancanti.length)
       });
-      try { await UI.salva('giriSottoganci', g); } catch (er) { return; }
+      const tocc = new Set(toccati); toccati.clear();
+      try { await UI.salva('giriSottoganci', g); } catch (er) { tocc.forEach((k) => toccati.add(k)); return; }
       sporco = false;
       App.ricordaTecnico(g.tecnico);
+      if (zitto) return;
       if (!finisci) return UI.toast(`💾 Salvato da solo · ${fatti()}/${items.length} sottoganci fatti`, 'ok');
       UI.toast('Controllo finito e salvato', 'ok');
       location.hash = '#/sottoganci/c/' + cliId + '?anno=' + anno;
@@ -740,11 +793,12 @@ window.SG = (function () {
     // salvataggio automatico: uscendo (freccia, gesto indietro, altra pagina) quello che hai fatto si salva da solo, «in corso»
     App.allUscita(() => {
       if (!sporco || UT.solaLettura()) return true;
+      clearTimeout(tSalva); fondi(false);
       const t = leggiTecnici(); if (!t.tecnici.length) return false;   // senza tecnico non posso salvare: l'app chiede conferma
       const mancanti = voci.filter((v) => !g.righe[v.s.id].codici[v.pi]).length;
       voci.forEach((v) => (g.righe[v.s.id].note[v.pi] = (g.righe[v.s.id].note[v.pi] || '').trim()));
       const firma = t.firmaDi === g.firmaDi && g.firmaTecnico && esistente ? g.firmaTecnico : t.firma;
-      const d = JSON.parse(JSON.stringify(Object.assign(g, { data: f.data.value || oggi(), tecnici: t.tecnici, tecnico: t.tecnico, firmaDi: t.firmaDi, noteGenerali: f.noteGenerali.value.trim(),
+      const d = JSON.parse(JSON.stringify(Object.assign(g, { data: f.data.value || oggi(), tecnici: conAltri(t.tecnici), tecnico: t.tecnico, firmaDi: t.firmaDi, noteGenerali: f.noteGenerali.value.trim() || (remoto()?.noteGenerali || ''),
         firmaTecnico: firma, chiuso: !!(esistente && esistente.chiuso !== false && !mancanti) })));
       UI.salva('giriSottoganci', d).then(() => UI.toast(`💾 Salvato da solo · ${fatti()}/${items.length} sottoganci fatti${d.chiuso ? '' : ' (in corso)'}`, 'ok')).catch(() => {});
       sporco = false; return true;

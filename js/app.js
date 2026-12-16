@@ -1,6 +1,6 @@
 // ===== AVVIO E NAVIGAZIONE =====
 window.App = (function () {
-  const VERSIONE = '0.46.45';
+  const VERSIONE = '0.46.46';
   const COLLEZIONI = ['conflitti', 'invii', 'collaudi', 'rapportini', 'utenti', 'clienti', 'sottoganci', 'giriSottoganci', 'impianti', 'impostazioni', 'schedeControllo', 'mezzi', 'layouts', 'attrezzi', 'controlliAttrezzi', 'schedeApprofondite', 'oreGho', 'promemoria', 'articoli', 'ddt', 'fornitori', 'ghoControlli'];
   const S = { conflitti: [], invii: [], collaudi: [], rapportini: [], utenti: [], clienti: [], sottoganci: [], giriSottoganci: [], impianti: [], impostazioni: [], schedeControllo: [], mezzi: [], promemoria: [], articoli: [], ddt: [], fornitori: [], ghoControlli: [], clientiCongelati: [] };
   // clienti congelati (es. falliti): spariscono da elenchi, ricerche, lavagna e avvisi, ma restano salvati con impianti e controlli.
@@ -172,6 +172,7 @@ window.App = (function () {
       if (col === 'utenti' && dati.length && !ruoliFatti) { ruoliFatti = true; setTimeout(() => UT.sincronizzaRuoli(), 3000); }
     }
     if (pronti < COLLEZIONI.length) return;
+    window.dispatchEvent(new CustomEvent('gid-dati', { detail: col }));
     if (vistaLive) { const y = window.scrollY; ridisegna(); window.scrollTo(0, y); }
   };
 

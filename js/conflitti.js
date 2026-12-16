@@ -60,7 +60,9 @@ window.CONF = (function () {
     const nelMezzo = i >= 0 ? [...st.slice(i + 1), attuale._rev] : [attuale._rev];
     const altri = Backend.mode === 'cloud' && doc._rev && !nelMezzo.every(mia) && !versioneMia(attuale);
     if (altri && !uguali(doc, attuale)) {
-      if (col === 'schedeControllo') {
+      if (col === 'giriSottoganci') {
+        const m = unisciGiri(doc, attuale); const meta = {}; META.forEach((k) => (meta[k] = doc[k])); Object.keys(doc).forEach((k) => delete doc[k]); Object.assign(doc, m, meta);
+      } else if (col === 'schedeControllo') {
         const m = unisciSchede(doc, attuale);
         if (m) { const meta = {}; META.forEach((k) => (meta[k] = doc[k])); Object.keys(doc).forEach((k) => delete doc[k]); Object.assign(doc, m, meta); }
         else conflitto(col, JSON.parse(JSON.stringify(attuale)), { ...doc, _rev: '(questo salvataggio)' }, true);
@@ -97,6 +99,11 @@ window.CONF = (function () {
     if (inCorso.has(chiave)) return; inCorso.add(chiave);
     if (uguali(perso, attuale)) return;   // stesso contenuto: niente da scegliere
     try {
+      if (col === 'giriSottoganci' && !dalSalvataggio) {   // controllo sottoganci fatto da più dispositivi: si uniscono sempre
+        const m = unisciGiri(attuale, perso);
+        if (!uguali(m, attuale)) { m._storia = unione(attuale._storia || [], perso._storia || [], [perso._rev]); await UI.salva(col, m); }
+        return;
+      }
       if (col === 'schedeControllo' && !dalSalvataggio) {
         const m = unisciSchede(attuale, perso);
         if (m) {                                   // controlli diversi: si uniscono da soli
@@ -139,6 +146,22 @@ window.CONF = (function () {
       } else lettere.add(nuova.lettera);
       m.osservazioni.push(nuova);
     }
+    return m;
+  }
+
+  // ---------- unione di due versioni dello stesso controllo sottoganci (più persone, dispositivi diversi) ----------
+  // ognuno controlla sottoganci diversi: per ogni componente vale il giudizio di chi l'ha dato;
+  // se l'hanno dato tutti e due, vince quello di «a» (la versione che si sta salvando o quella più nuova)
+  function unisciGiri(a, p) {
+    const m = JSON.parse(JSON.stringify(a)); m.righe = m.righe || {};
+    for (const [sid, rp] of Object.entries(p.righe || {})) {
+      const ra = m.righe[sid];
+      if (!ra) { m.righe[sid] = JSON.parse(JSON.stringify(rp)); continue; }
+      ['codici', 'note', 'fili'].forEach((k) => { if (!rp[k]) return; ra[k] = ra[k] || []; rp[k].forEach((x, i) => { if (!ra[k][i] && x) ra[k][i] = x; }); });
+    }
+    const ids = new Set((m.tecnici || []).map((t) => t.id || t));
+    (p.tecnici || []).forEach((t) => { if (!ids.has(t.id || t)) { m.tecnici = [...(m.tecnici || []), t]; ids.add(t.id || t); } });
+    if (!m.noteGenerali && p.noteGenerali) m.noteGenerali = p.noteGenerali;
     return m;
   }
 
@@ -308,5 +331,5 @@ window.CONF = (function () {
     return `<div class="avviso-altro">⚠️ ${esc(cosa)} è già stato compilato da <b>${esc(meta._da || '—')}</b> su <b>${esc(meta._disp)}</b> il ${quando(meta._quando)}. Se lo salvi, aggiorni quello.</div>`;
   }
 
-  return { marca, verifica, primaDiSalvare, mia, conta, pagina, avvisoAltro, nomeDisp, unisciSchede };
+  return { marca, verifica, primaDiSalvare, mia, conta, pagina, avvisoAltro, nomeDisp, unisciSchede, unisciGiri };
 })();
