@@ -907,7 +907,8 @@ window.SG = (function () {
           <label>Stabilimento dove vanno<select id="trDest"><option value="">— scegli —</option>${sedi.map((x) => `<option value="${x.id}">${esc(etSede(x))}</option>`).join('')}</select></label>
           <div class="sg-tras-az"><button type="button" class="btn ghost small" id="trTutti">Seleziona tutti</button><button type="button" class="btn ghost small" id="trNessuno">Nessuno</button><span class="grow"></span><b id="trN">0 scelti</b></div>
         </div>
-        <div class="card sg-tras-lista">${lista.map((s) => `<label class="sg-tras-r"><input type="checkbox" value="${s.id}"><b>${esc(numVis(s))}</b><span>${esc(s.parti.map((p) => p.denominazione).join(' + '))}<small>${esc([String(s.parti[0].dimensioni || '').replace(/\n/g, ' / '), s.portata, s.certificato].filter(Boolean).join(' · '))}</small></span></label>`).join('') || '<p class="nessuno">Nessun sottogancio.</p>'}</div>
+        <div class="card sg-tras-lista">${lista.map((s) => `<label class="sg-tras-r"><input type="checkbox" value="${s.id}"><b>${esc(numVis(s))}</b><span class="sg-tras-det">${s.parti.map((p) => `<span class="sg-tras-p"><b>${esc(p.denominazione || '—')}</b>${p.dimensioni ? `<small>${esc(String(p.dimensioni).replace(/\n/g, ' / '))}</small>` : ''}</span>`).join('')}
+          <span class="sg-tras-dati">${[['Portata', s.portata], ['Ubicazione', s.ubicazione], ['Certificato', s.certificato]].map(([l, x]) => `<span><em>${l}</em>${esc(x || '—')}</span>`).join('')}</span></span></label>`).join('') || '<p class="nessuno">Nessun sottogancio.</p>'}</div>
         <div class="azioni-form"><a class="btn ghost" href="#/sottoganci/c/${cliId}">Annulla</a><span class="grow"></span><button type="button" class="btn" id="trVai">⇄ Trasferisci</button></div>
       </section>`;
     const scelti = () => [...el.querySelectorAll('.sg-tras-lista input:checked')].map((x) => x.value);

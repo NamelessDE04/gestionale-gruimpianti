@@ -2263,7 +2263,15 @@ textarea.sg-dim { resize: none; overflow: hidden; min-height: 0; line-height: 1.
 .sg-tras-lista { padding: 4px 0; }
 .sg-tras-r { display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; border-bottom: 1px solid #e6eaf0; margin: 0; cursor: pointer; font-weight: 400; }
 .sg-tras-r:last-child { border-bottom: 0; }
-.sg-tras-r input { flex: 0 0 22px; width: 22px; height: 22px; margin: 2px 0 0; }
-.sg-tras-r b { flex: 0 0 auto; min-width: 58px; color: var(--navy); }
-.sg-tras-r span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.sg-tras-r small { display: block; color: #6b7686; }
+.sg-tras-r input { flex: 0 0 22px; width: 22px; height: 22px; min-height: 0; padding: 0; margin: 2px 0 0; }
+.sg-tras-r > b { flex: 0 0 auto; min-width: 58px; color: var(--navy); }
+.sg-tras-r > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sg-tras-r > span small { display: block; color: #6b7686; }
+.sg-tras-det { display: flex; flex-direction: column; gap: 4px; }
+.sg-tras-p b { color: inherit; min-width: 0; font-weight: 700; }
+.sg-tras-p small { display: block; color: #6b7686; overflow-wrap: anywhere; }
+.sg-tras-dati { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 2px; }
+.sg-tras-dati > span { background: #eef2f7; border-radius: 8px; padding: 3px 8px; font-size: .82rem; overflow-wrap: anywhere; max-width: 100%; }
+.sg-tras-dati em { font-style: normal; color: #6b7686; margin-right: 4px; }
+.sg-tras-dati > span { flex: 0 1 auto; }
+@media (max-width: 520px) { .sg-tras-r { flex-wrap: wrap; row-gap: 2px; align-items: center; } .sg-tras-r > span { flex-basis: calc(100% - 32px); margin-left: 32px; } .sg-tras-r > b { min-width: 0; } .sg-tras-dati > span { flex: 1 1 100%; } }
