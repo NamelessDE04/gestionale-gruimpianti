@@ -2257,3 +2257,13 @@ textarea.sg-dim { resize: none; overflow: hidden; min-height: 0; line-height: 1.
 .sg2-cerca select { flex: 0 0 auto; width: auto; max-width: 112px; margin: 0; border-radius: 12px 0 0 12px; border-right: 0; padding: 0 6px; font-weight: 700; font-size: .85rem; background: #e8eef7; color: var(--navy); }
 .sg2-cerca .cerca { border-radius: 0 12px 12px 0; }
 @media (max-width: 520px) { .sg2-barra { flex-wrap: wrap; } .sg2-cerca { flex-basis: 100%; } .sg2-barra > .btn { margin-left: auto; } }
+/* trasferimento sottoganci */
+.sg-tras-az { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.sg-tras-az .grow { flex: 1; }
+.sg-tras-lista { padding: 4px 0; }
+.sg-tras-r { display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; border-bottom: 1px solid #e6eaf0; margin: 0; cursor: pointer; font-weight: 400; }
+.sg-tras-r:last-child { border-bottom: 0; }
+.sg-tras-r input { flex: 0 0 22px; width: 22px; height: 22px; margin: 2px 0 0; }
+.sg-tras-r b { flex: 0 0 auto; min-width: 58px; color: var(--navy); }
+.sg-tras-r span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sg-tras-r small { display: block; color: #6b7686; }

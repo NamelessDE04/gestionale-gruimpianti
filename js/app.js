@@ -1,6 +1,6 @@
 // ===== AVVIO E NAVIGAZIONE =====
 window.App = (function () {
-  const VERSIONE = '0.46.46';
+  const VERSIONE = '0.46.47';
   const COLLEZIONI = ['conflitti', 'invii', 'collaudi', 'rapportini', 'utenti', 'clienti', 'sottoganci', 'giriSottoganci', 'impianti', 'impostazioni', 'schedeControllo', 'mezzi', 'layouts', 'attrezzi', 'controlliAttrezzi', 'schedeApprofondite', 'oreGho', 'promemoria', 'articoli', 'ddt', 'fornitori', 'ghoControlli'];
   const S = { conflitti: [], invii: [], collaudi: [], rapportini: [], utenti: [], clienti: [], sottoganci: [], giriSottoganci: [], impianti: [], impostazioni: [], schedeControllo: [], mezzi: [], promemoria: [], articoli: [], ddt: [], fornitori: [], ghoControlli: [], clientiCongelati: [] };
   // clienti congelati (es. falliti): spariscono da elenchi, ricerche, lavagna e avvisi, ma restano salvati con impianti e controlli.
@@ -264,7 +264,7 @@ window.App = (function () {
   const piuNuova = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
   let ultimoControllo = 0;
   // si può aggiornare da soli solo se nessuno sta scrivendo o ha una finestra aperta
-  const aggiornabile = () => !daSalvare() && !document.querySelector('.modal-ov, .fg-over') &&
+  const aggiornabile = () => !daSalvare() && !/\/(giro|controllo)\//.test(location.hash) && !document.querySelector('.modal-ov, .fg-over') &&
     !(document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName));
   async function versionePubblicata() {
     const r = await fetch('sw.js?c=' + Date.now(), { cache: 'no-store' });
@@ -301,7 +301,7 @@ window.App = (function () {
   }
   async function aggiornaOra(nuova, daSolo) {
     // prima salvo quello che si sta compilando (come quando si esce da una pagina)
-    if (uscita && !daSolo) { try { uscita(); } catch (e) {} }
+    if (uscita && !daSolo) { try { uscita(); } catch (e) {} await new Promise((r) => setTimeout(r, 1500)); }   // lascio partire il salvataggio prima di ricaricare
     if (!daSolo && daSalvare() && !UI.conferma('Stai compilando qualcosa che non è ancora salvato. Aggiornare lo stesso?\n\nQuello che non è salvato andrà perso.')) return;
     const b = document.getElementById('avvisoAgg'); if (b) b.querySelector('.agg-btn').textContent = 'Aggiorno…';
     try {

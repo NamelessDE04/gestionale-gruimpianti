@@ -101,7 +101,8 @@ window.SG = (function () {
   };
   function elenco(S, cliId, anno) {
     const giri = giriDi(S, cliId, anno);
-    return S.sottoganci.filter((s) => s.sedeId === cliId && ((!s.dismesso && !eliminatoPrima(S, s, anno)) || giri.some((g) => g.righe[s.id])))
+    return S.sottoganci.filter((s) => (s.sedeId === cliId && ((!s.dismesso && !eliminatoPrima(S, s, anno)) || giri.some((g) => g.righe[s.id])))
+      || (s.sedeId !== cliId && giri.some((g) => g.righe[s.id])))   // trasferito in un altro stabilimento: resta negli elenchi già controllati qui
       .sort(ordinaNum);
   }
   // note da mostrare: quelle dell'ultimo controllo dell'anno che contiene il sottogancio
@@ -206,6 +207,7 @@ window.SG = (function () {
           ${UI.menu([
             UT.puo('stampa') && { t: `🖨️ Elenco ${anno} per il cliente`, href: `#/sottoganci/c/${cliId}/stampa/${anno}` },
             { t: '⚙ Impostazioni elenco (titolo, fogli separati)', href: `#/sottoganci/cartella/${cliId}` },
+            UT.puo('sg.trasferisci') && { t: '⇄ Trasferisci sottoganci in un altro stabilimento', href: `#/sottoganci/c/${cliId}/trasferisci` },
             UT.puo('sg.cartelle') && { t: '🏷 Righe titolo dei sottoganci composti', href: `#/sottoganci/c/${cliId}/titoli` },
             { t: '🏢 Anagrafica cliente', href: `#/clienti/${c.clienteId}` },
             UT.puo('sg.cartelle') && { t: '🗑 Elimina cartella', id: 'btnEliminaCart', cls: 'txt-ko' }
@@ -223,10 +225,10 @@ window.SG = (function () {
         <div class="sg2-tit">Sottoganci · giudizi ${anno}</div>
         <div class="sg2-lista">
           ${items.length ? items.map((s) => `
-            <a class="sg2-riga ${s.dismesso ? 'dismesso' : ''}" href="#/sottoganci/s/${s.id}">
+            <a class="sg2-riga ${s.dismesso || s.sedeId !== cliId ? 'dismesso' : ''}" href="#/sottoganci/s/${s.id}">
               <span class="n">${esc(numVis(s))}</span>
               <span class="d">${esc(s.parti[0].denominazione)}${s.parti.length > 1 ? ` <small class="muted">${s.primaTitolo ? '' : '+ '}${s.parti.length - 1} comp.</small>` : ''}
-                <small>${[String(s.parti[0].dimensioni || '').replace(/\n/g, ' / '), s.portata, s.ubicazione, t && s.certificato && 'cert. ' + s.certificato].filter(Boolean).map(esc).join(' · ')}</small></span>
+                <small>${s.sedeId !== cliId ? `⇄ trasferito in ${esc(nomeCliente(cliente(S, s.sedeId)))} · ` : ''}${[String(s.parti[0].dimensioni || '').replace(/\n/g, ' / '), s.portata, s.ubicazione, t && s.certificato && 'cert. ' + s.certificato].filter(Boolean).map(esc).join(' · ')}</small></span>
               <span class="es">${sl.map((g, i) => { const r = g?.righe[s.id]; if (!r) return ''; const cc = idxG(s).map((k) => r.codici[k]).filter(Boolean);
                 return `<em class="${classeCod(cc[0])}" style="--c:${SLOT[i].col}">${esc(cc.join('/'))}</em>`; }).join('')}</span>
             </a>`).join('') : `<p class="nessuno">${tutti.length ? 'Nessun sottogancio trovato.' : 'Nessun sottogancio. Aggiungi il primo con «＋ Aggiungi sottogancio».'}</p>`}
@@ -444,12 +446,12 @@ window.SG = (function () {
       id: `gs-${cliId}-${anno}-${slotN}`, sedeId: cliId, clienteId: c.clienteId, anno, slot: slotN, data: oggi(), tecnici: [], tecnico: '', righe: {},
       noteGenerali: precedente && precedente.anno === anno ? precedente.noteGenerali || '' : '', firmaTecnico: null
     };
-    const items = elenco(S, cliId, anno).filter((s) => !s.dismesso || g.righe[s.id]);
+    const items = elenco(S, cliId, anno).filter((s) => (!s.dismesso && s.sedeId === cliId) || g.righe[s.id]);
     // preparo le righe: le note ripartono da quelle del controllo precedente
     items.forEach((s) => {
       if (!g.righe[s.id]) {
         const pr = precedente?.righe[s.id];
-        g.righe[s.id] = { codici: s.parti.map(() => ''), note: s.parti.map((_, i) => pr?.note?.[i] || '') };
+        g.righe[s.id] = { codici: s.parti.map(() => ''), note: s.parti.map((_, i) => pr?.note?.[i] || (!pr && s.noteTrasferite?.[i]) || '') };
       }
       if (!conGiudizio(s, 0)) g.righe[s.id].codici[0] = '';   // la riga titolo non ha giudizio
     });
@@ -458,6 +460,18 @@ window.SG = (function () {
     // componente eliminato («\») in un controllo prima, nello stesso anno: resta «\» e non si cambia più
     const giriAnnoPrima = giriDi(S, cliId, anno).filter((x) => x.id !== g.id && x.slot < slotN).sort((a, b) => a.slot - b.slot);
     voci.forEach((v) => { const x = giriAnnoPrima.find((y) => y.righe[v.s.id]?.codici[v.pi] === '\\'); if (x) { v.elim = x; g.righe[v.s.id].codici[v.pi] = '\\'; } });
+    // BOZZA sul dispositivo: ogni giudizio dato qui resta salvato anche sul telefono finché non arriva nel cloud.
+    // Se l'app si chiude di colpo (chiusura forzata, batteria, aggiornamento), riaprendo il controllo si riprende da lì.
+    const KB = `gid_bozza_${cliId}_${anno}_${slotN}`;
+    let bozza = null; try { bozza = JSON.parse(localStorage.getItem(KB) || 'null'); } catch (e) {}
+    const daBozza = [];
+    if (bozza && Date.now() - (bozza.q || 0) < 30 * 864e5) {
+      voci.forEach((v) => {
+        const r = g.righe[v.s.id], c = bozza.c?.[v.key], n = bozza.n?.['n:' + v.key];
+        if (c !== undefined && !v.elim && (r.codici[v.pi] || '') !== c) { r.codici[v.pi] = c; daBozza.push(v.key); }
+        if (n !== undefined && (r.note[v.pi] || '') !== n) { r.note[v.pi] = n; daBozza.push('n:' + v.key); }
+      });
+    }
     const msgElim = (v) => `<div class="sg2-elim">\\ eliminato il ${esc(dataBreve(v.elim.data))} (fascetta ${esc(SLOT[v.elim.slot - 1].nome)}) · non si può cambiare</div>`;
     // un sottogancio è "fatto" quando tutti i suoi componenti hanno il giudizio
     const completo = (s) => idxG(s).every((i) => g.righe[s.id].codici[i]);
@@ -552,7 +566,16 @@ window.SG = (function () {
     const riga = (k) => el.querySelector(`.sg2-gi[data-k="${CSS.escape(k)}"]`);
     let corrente = 0;   // indice della voce "a cui sei arrivato" (anche per la scheda singola)
     let sporco = false; // ci sono modifiche non salvate? (se esci senza salvare l'app chiede conferma)
-    const toccati = new Set();   // componenti giudicati / note scritte QUI dall'ultimo salvataggio: il resto lo prendo da chi lavora insieme
+    let avvio = true;
+    const toccati = new Set(daBozza);   // componenti giudicati / note scritte QUI dall'ultimo salvataggio: il resto lo prendo da chi lavora insieme
+    let tBozza = null;
+    const scriviBozza = () => { clearTimeout(tBozza); tBozza = setTimeout(() => { try {
+      if (!toccati.size) { localStorage.removeItem(KB); return; }
+      const b = { q: Date.now(), c: {}, n: {} };
+      toccati.forEach((k) => { const nota = k.startsWith('n:'), kk = k.replace(/^[nf]:/, ''), [sid, pi] = kk.split(':'); const r = g.righe[sid]; if (!r || k.startsWith('f:')) return;
+        if (nota) b.n[k] = r.note[+pi] || ''; else b.c[kk] = r.codici[+pi] || ''; });
+      localStorage.setItem(KB, JSON.stringify(b));
+    } catch (e) {} }, 200); };
     const gruppo = (sid) => el.querySelector(`.sg2-grp[data-g="${CSS.escape(sid)}"]`);
     const apri = (sid, si) => { const gr = gruppo(sid); if (!gr?.classList.contains('multi')) return; gr.classList.toggle('aperto', si); gr.querySelector('.sg2-grp-fr').textContent = si ? '▾' : '▸'; };
     // i sottoganci finiti vanno in fondo, sotto «Già controllati»; gli altri restano in ordine sopra
@@ -582,11 +605,12 @@ window.SG = (function () {
     const evidenzia = () => { el.querySelectorAll('.sg2-gi').forEach((b) => b.classList.toggle('ora', b.dataset.k === voci[corrente]?.key)); if (voci[corrente]) apri(voci[corrente].s.id, true); };
     const setCod = (i, cod) => {
       const v = voci[i]; if (v.elim) cod = '\\';
-      g.righe[v.s.id].codici[v.pi] = cod; toccati.add(v.key);
+      g.righe[v.s.id].codici[v.pi] = cod; if (!avvio) toccati.add(v.key);
       const box = riga(v.key); segnaBottoni(box, cod);
       box.classList.remove('manca'); box.classList.toggle('fatto', !!cod);
       if (box.querySelector('.sg2-altri')) box.querySelector('.sg2-altri').hidden = true;
-      statoGruppo(v.s); aggiorna(); sporco = true; salvaPresto();
+      statoGruppo(v.s); aggiorna(); if (avvio) return;   // all'apertura sto solo ridisegnando quello che c'è già
+      sporco = true; scriviBozza(); salvaPresto();
     };
     // dopo il giudizio: se il sottogancio è finito lo chiudo e lo sposto in fondo
     const riordina = (v) => { if (completo(v.s)) { apri(v.s.id, false); } ordina(); };
@@ -657,14 +681,14 @@ window.SG = (function () {
       if (fi) { fi.oninput = () => scriviFili(v, fi.value); fi.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); fi.blur(); } }; }
       const nota = box.querySelector('[data-nota]');
       box.querySelector('[data-pen]').onclick = () => { nota.hidden = !nota.hidden; if (!nota.hidden) nota.focus(); };
-      nota.oninput = () => { g.righe[v.s.id].note[v.pi] = nota.value; toccati.add('n:' + v.key); mostraNota(box, nota.hidden ? nota.value : ''); };
+      nota.oninput = () => { g.righe[v.s.id].note[v.pi] = nota.value; toccati.add('n:' + v.key); scriviBozza(); mostraNota(box, nota.hidden ? nota.value : ''); };
       nota.onblur = () => { if (nota.value.trim()) { nota.hidden = true; mostraNota(box, nota.value.trim()); } };
       mostraNota(box, g.righe[v.s.id].note[v.pi]);
       if (g.righe[v.s.id].codici[v.pi]) setCod(i, g.righe[v.s.id].codici[v.pi]); else segnaBottoni(box, '');
     });
     items.forEach((s) => gruppo(s.id).querySelector('[data-gh]')?.addEventListener('click', () => apri(s.id, !gruppo(s.id).classList.contains('aperto'))));
     items.forEach(statoGruppo); ordina(); corrente = Math.max(0, prossimo(-1)); evidenzia(); aggiorna();
-    sporco = false;
+    sporco = false; avvio = false;
     App.proteggi(() => sporco && !UT.solaLettura());
     f.addEventListener('input', (e) => { if (e.target.id !== 'gCerca') sporco = true; });
     f.addEventListener('change', (e) => { if (e.target.id !== 'gCerca') sporco = true; });
@@ -699,7 +723,7 @@ window.SG = (function () {
       const ni = uno.querySelector('[data-unotain]'), ufi = uno.querySelector('[data-fili]');
       if (ufi) { ufi.oninput = () => { scriviFili(v, ufi.value); ni.value = g.righe[v.s.id].note[v.pi]; const nt = uno.querySelector('.notina'); if (nt) { nt.textContent = '📝 ' + ni.value; nt.hidden = !ni.value; } }; ufi.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); ufi.blur(); } }; }
       uno.querySelector('[data-unota]').onclick = () => { ni.hidden = !ni.hidden; if (!ni.hidden) ni.focus(); };
-      ni.oninput = () => { g.righe[v.s.id].note[v.pi] = ni.value; toccati.add('n:' + v.key); const r = riga(v.key); r.querySelector('[data-nota]').value = ni.value; mostraNota(r, ni.value); };
+      ni.oninput = () => { g.righe[v.s.id].note[v.pi] = ni.value; toccati.add('n:' + v.key); scriviBozza(); const r = riga(v.key); r.querySelector('[data-nota]').value = ni.value; mostraNota(r, ni.value); };
       const vai = (d) => { let j = corrente; do { j += d; } while (j >= 0 && j < voci.length && !visibile(j)); if (j >= 0 && j < voci.length) { corrente = j; evidenzia(); disegnaUno(); } };
       uno.querySelector('[data-uprec]').onclick = () => vai(-1);
       uno.querySelector('[data-usalta]').onclick = () => vai(1);
@@ -755,9 +779,12 @@ window.SG = (function () {
     const conAltri = (mie) => { const ids = new Set(mie.map((x) => x.id || x)); return [...mie, ...((remoto() || {}).tecnici || []).filter((x) => !ids.has(x.id || x) && !tecIniziali.has(x.id || x))]; };
     const suDati = (e) => { if (!document.body.contains(f)) { window.removeEventListener('gid-dati', suDati); return; } if (e.detail === 'giriSottoganci') fondi(true); };
     window.addEventListener('gid-dati', suDati);
+    if (daBozza.length) { sporco = true; const n = daBozza.filter((k) => !k.startsWith('n:')).length;
+      setTimeout(() => UI.toast(`↩️ Ripresi ${n} giudizi non ancora salvati (l'app si era chiusa prima di salvarli)`, 'ok'), 400); }
     // salvataggio automatico poco dopo ogni giudizio: chi lavora sugli altri dispositivi vede subito i tuoi
     let tSalva = null;
     const salvaPresto = () => { clearTimeout(tSalva); tSalva = setTimeout(() => { if (document.body.contains(f) && sporco && !UT.solaLettura()) salvaGiro(false, true); }, 2500); };
+    if (daBozza.length) salvaPresto();
 
     // 💾 Salva = salva a metà (si riprende dopo); ✓ Finisci = chiude il controllo: quello senza giudizio diventa NC
     async function salvaGiro(finisci, zitto) {
@@ -782,7 +809,7 @@ window.SG = (function () {
       });
       const tocc = new Set(toccati); toccati.clear();
       try { await UI.salva('giriSottoganci', g); } catch (er) { tocc.forEach((k) => toccati.add(k)); return; }
-      sporco = false;
+      sporco = false; scriviBozza();
       App.ricordaTecnico(g.tecnico);
       if (zitto) return;
       if (!finisci) return UI.toast(`💾 Salvato da solo · ${fatti()}/${items.length} sottoganci fatti`, 'ok');
@@ -800,7 +827,7 @@ window.SG = (function () {
       const firma = t.firmaDi === g.firmaDi && g.firmaTecnico && esistente ? g.firmaTecnico : t.firma;
       const d = JSON.parse(JSON.stringify(Object.assign(g, { data: f.data.value || oggi(), tecnici: conAltri(t.tecnici), tecnico: t.tecnico, firmaDi: t.firmaDi, noteGenerali: f.noteGenerali.value.trim() || (remoto()?.noteGenerali || ''),
         firmaTecnico: firma, chiuso: !!(esistente && esistente.chiuso !== false && !mancanti) })));
-      UI.salva('giriSottoganci', d).then(() => UI.toast(`💾 Salvato da solo · ${fatti()}/${items.length} sottoganci fatti${d.chiuso ? '' : ' (in corso)'}`, 'ok')).catch(() => {});
+      UI.salva('giriSottoganci', d).then(() => { try { localStorage.removeItem(KB); } catch (e) {} }).then(() => UI.toast(`💾 Salvato da solo · ${fatti()}/${items.length} sottoganci fatti${d.chiuso ? '' : ' (in corso)'}`, 'ok')).catch(() => {});
       sporco = false; return true;
     });
     el.querySelector('#btnAzzera')?.addEventListener('click', async () => {
@@ -865,6 +892,54 @@ window.SG = (function () {
     return { titolo: 'Righe titolo', indietro: '#/sottoganci/c/' + cliId, live: false };
   }
 
+  // ---------- TRASFERIMENTO di sottoganci in un altro stabilimento (sede) ----------
+  // i controlli già fatti restano nella cartella di prima (con il sottogancio dentro); da qui in poi si controlla nella nuova
+  function paginaTrasferisci(el, S, cliId) {
+    const c = cliente(S, cliId); if (!c) { el.innerHTML = '<p class="nessuno">Cartella non trovata.</p>'; return { titolo: 'Trasferisci' }; }
+    const lista = S.sottoganci.filter((s) => s.sedeId === cliId && !s.dismesso).sort(ordinaNum);
+    const sedi = CLI.tutti(S).flatMap((cl) => (cl.sedi || []).map((sd) => ({ id: sd.id, cl, sd }))).filter((x) => x.id !== cliId)
+      .sort((a, b) => (b.cl.id === c.clienteId) - (a.cl.id === c.clienteId) || CLI.nome(a.cl).localeCompare(CLI.nome(b.cl)) || String(a.sd.nome || '').localeCompare(String(b.sd.nome || '')));
+    const etSede = (x) => `${CLI.nome(x.cl)} · ${x.sd.nome || x.sd.citta || 'sede'}`;
+    el.innerHTML = `
+      <section class="cli sg-tras">
+        <div class="card"><h1>Trasferisci sottoganci ${UI.info('Scegli lo stabilimento dove vanno e spunta i sottoganci da spostare. I controlli già fatti restano qui: sugli elenchi già stampati di questa cartella continuano a comparire. Dal prossimo controllo si controllano nello stabilimento nuovo, con le stesse note e la stessa storia.')}</h1>
+          <p class="muted small">Da: <b>${esc(nomeCliente(c))}</b></p>
+          <label>Stabilimento dove vanno<select id="trDest"><option value="">— scegli —</option>${sedi.map((x) => `<option value="${x.id}">${esc(etSede(x))}</option>`).join('')}</select></label>
+          <div class="sg-tras-az"><button type="button" class="btn ghost small" id="trTutti">Seleziona tutti</button><button type="button" class="btn ghost small" id="trNessuno">Nessuno</button><span class="grow"></span><b id="trN">0 scelti</b></div>
+        </div>
+        <div class="card sg-tras-lista">${lista.map((s) => `<label class="sg-tras-r"><input type="checkbox" value="${s.id}"><b>${esc(numVis(s))}</b><span>${esc(s.parti.map((p) => p.denominazione).join(' + '))}<small>${esc([String(s.parti[0].dimensioni || '').replace(/\n/g, ' / '), s.portata, s.certificato].filter(Boolean).join(' · '))}</small></span></label>`).join('') || '<p class="nessuno">Nessun sottogancio.</p>'}</div>
+        <div class="azioni-form"><a class="btn ghost" href="#/sottoganci/c/${cliId}">Annulla</a><span class="grow"></span><button type="button" class="btn" id="trVai">⇄ Trasferisci</button></div>
+      </section>`;
+    const scelti = () => [...el.querySelectorAll('.sg-tras-lista input:checked')].map((x) => x.value);
+    const conta = () => (el.querySelector('#trN').textContent = `${scelti().length} scelti`);
+    el.querySelectorAll('.sg-tras-lista input').forEach((x) => (x.onchange = conta));
+    el.querySelector('#trTutti').onclick = () => { el.querySelectorAll('.sg-tras-lista input').forEach((x) => (x.checked = true)); conta(); };
+    el.querySelector('#trNessuno').onclick = () => { el.querySelectorAll('.sg-tras-lista input').forEach((x) => (x.checked = false)); conta(); };
+    el.querySelector('#trVai').onclick = async () => {
+      const dest = el.querySelector('#trDest').value, ids = scelti();
+      if (!dest) return UI.toast('Scegli lo stabilimento dove vanno', 'err');
+      if (!ids.length) return UI.toast('Spunta almeno un sottogancio', 'err');
+      const d = cliente(S, dest), sel = lista.filter((s) => ids.includes(s.id));
+      // stesso numero già presente nello stabilimento nuovo: non posso averne due uguali
+      const doppi = sel.filter((s) => !s.senzaNumero && S.sottoganci.some((x) => x.sedeId === dest && !x.dismesso && normNum(x.numero) === normNum(s.numero)));
+      if (doppi.length) return UI.toast(`Nello stabilimento nuovo ci sono già i numeri ${doppi.map((x) => x.numero).join(', ')}: cambiali prima di trasferire`, 'err');
+      if (!UI.conferma(`Trasferire ${sel.length} ${sel.length === 1 ? 'sottogancio' : 'sottoganci'} in\n${nomeCliente(d)}?\n\nI controlli già fatti restano qui.`)) return;
+      // le note dell'ultimo controllo vengono con il sottogancio (il prossimo controllo nello stabilimento nuovo riparte da quelle)
+      for (const s0 of sel) {
+        const s = JSON.parse(JSON.stringify(s0)), ultimo = giriDi(S, cliId).filter((g) => g.righe[s.id]).sort((a, b) => (b.anno - a.anno) || (b.slot - a.slot))[0];
+        Object.assign(s, { sedeId: dest, trasferitoDa: cliId, trasferitoIl: new Date().toISOString().slice(0, 10), noteTrasferite: ultimo ? ultimo.righe[s.id].note || [] : [] });
+        if (s.senzaNumero) s.dopo = '';
+        await UI.salva('sottoganci', s);
+      }
+      // la cartella di arrivo deve esistere
+      if (!d.sede.cartellaSottoganci) { const cl = JSON.parse(JSON.stringify(d.anagrafica)); const sd = (cl.sedi || []).find((x) => x.id === dest); if (sd) { sd.cartellaSottoganci = true; await UI.salva('clienti', cl); } }
+      UT.registra?.('modifica', `Trasferiti ${sel.length} sottoganci da ${nomeCliente(c)} a ${nomeCliente(d)}`);
+      UI.toast(`Trasferiti ${sel.length} sottoganci`, 'ok');
+      location.hash = '#/sottoganci/c/' + dest;
+    };
+    return { titolo: 'Trasferisci sottoganci', indietro: '#/sottoganci/c/' + cliId, live: false };
+  }
+
   function route(el, S, parti, query) {
     const [, a, b, cmd, x, y] = parti;
     if (!a) return cartelle(el, S);
@@ -874,6 +949,7 @@ window.SG = (function () {
     if (a === 'c' && cmd === 'nuovo') return formSottogancio(el, S, null, b);
     if (a === 'c' && cmd === 'giro') return formGiro(el, S, b, +x, +y);
     if (a === 'c' && cmd === 'stampa') return SGStampa.render(el, S, b, +x);
+    if (a === 'c' && cmd === 'trasferisci') return UT.puo('sg.trasferisci') ? paginaTrasferisci(el, S, b) : cartella(el, S, b, query);
     if (a === 'c' && cmd === 'titoli') return UT.puo('sg.cartelle') ? paginaTitoli(el, S, b) : cartella(el, S, b, query);
     if (a === 'c') return cartella(el, S, b, query);
     return cartelle(el, S);

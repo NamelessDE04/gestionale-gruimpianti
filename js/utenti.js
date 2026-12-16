@@ -107,6 +107,7 @@ window.UT = (function () {
     { g: 'Sezioni dell\'app (vedere)', k: 'sez.ddt', nome: 'Documenti di trasporto (DDT)', def: TUTTI },
     { g: 'Sezioni dell\'app (vedere)', k: 'sez.magazzino', nome: 'Magazzino ricambi e inventario (codici, ubicazioni e quantità, senza prezzi)', def: TUTTI },
     { g: 'Lavoro', k: 'sg.azzera', nome: 'Controllo sottoganci: «↺ Azzera e ricomincia» (cancella tutti i giudizi del controllo in corso)', def: LAVORO, scrive: true },
+    { g: 'Lavoro', k: 'sg.trasferisci', nome: 'Sottoganci: trasferirli in un altro stabilimento', def: LAVORO, scrive: true },
     { g: 'Lavoro', k: 'ctr.fili', nome: 'Campo «Fili rotti» sulle funi nei controlli dei sottoganci', def: LAVORO, scrive: true },
     { g: 'Lavoro', k: 'firma.grande', nome: 'Firma a tutto schermo (rapportini e DDT)', def: TUTTI },
     { g: 'Lavoro', k: 'rap.scrivere', nome: 'Scrivere e firmare i rapportini', def: LAVORO, scrive: true },
@@ -1016,6 +1017,7 @@ window.UT = (function () {
       if (p === 'controlli/modelli' && no('ctr.modelli')) return nonAbil;
       if (p === 'impianti/modelli' || p.startsWith('impianti/modelli/')) { if (no('imp.tipi')) return nonAbil; }
       if (/^sottoganci\/c\/[^/]+\/titoli/.test(p) && no('sg.cartelle')) return nonAbil;
+      if (/^sottoganci\/c\/[^/]+\/trasferisci/.test(p) && no('sg.trasferisci')) return nonAbil;
     }
     if (r !== 'ru') return null;
     const modifica = /(^|\/)(nuovo|modifica|cartella-nuova|cartella|giro|modelli)(\/|$)/.test(p) || /^sottoganci\/s\//.test(p)
