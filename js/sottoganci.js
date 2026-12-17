@@ -474,7 +474,7 @@ window.SG = (function () {
         if (n !== undefined && (r.note[v.pi] || '') !== n) { r.note[v.pi] = n; daBozza.push('n:' + v.key); }
       });
     }
-    // ✏️ scorciatoia: modifica il sottogancio e torna qui (il controllo si salva uscendo e si riprende uguale)
+    // ⚙️ scorciatoia: modifica il sottogancio e torna qui (il controllo si salva uscendo e si riprende uguale)
     const volo = UT.puo('sg.modificaVolo') && !UT.solaLettura();
     const voloHref = (sg) => `#/sottoganci/s/${sg.id}?torna=${encodeURIComponent(location.hash.replace(/^#\/?/, '').split('?')[0])}`;
     const msgElim = (v) => `<div class="sg2-elim">\\ eliminato il ${esc(dataBreve(v.elim.data))} (fascetta ${esc(SLOT[v.elim.slot - 1].nome)}) · non si può cambiare</div>`;
@@ -538,7 +538,7 @@ window.SG = (function () {
             <div class="sg2-gi gi-parte" data-k="${v.key}">
               <div class="h"><b class="n ${v.pi ? 'comp' : ''}">${esc(numVis(v.s))}</b>
                 <span class="d">${esc(v.p.denominazione)}<small>${sub(v)}${prima(v) ? ` · prima: <em class="${classeCod(prima(v))}">${esc(prima(v))}</em>` : ''}</small></span>
-                ${volo ? `<a class="pen sg-volo" href="${voloHref(v.s)}" title="Modifica questo sottogancio (il controllo resta aperto)" aria-label="Modifica sottogancio">✏️</a>` : ''}<button type="button" class="pen" data-pen aria-label="Note">✎</button></div>
+                ${volo ? `<a class="pen sg-volo" href="${voloHref(v.s)}" title="Modifica questo sottogancio (il controllo resta aperto)" aria-label="Modifica sottogancio">⚙️</a>` : ''}<button type="button" class="pen" data-pen aria-label="Note">✎</button></div>
               ${v.elim ? msgElim(v) : bottoni('sg2-bt', v)}
               <div class="notina" data-vedi></div>
               <input class="gi-nota" data-nota placeholder="Note" value="${esc(String(g.righe[v.s.id].note[v.pi] || '').toUpperCase())}" hidden>
@@ -705,7 +705,7 @@ window.SG = (function () {
       const v = voci[corrente], cod = g.righe[v.s.id].codici[v.pi], nota = String(g.righe[v.s.id].note[v.pi] || '').toUpperCase();
       uno.innerHTML = `
         <div class="u-pos">${corrente + 1} di ${voci.length}</div>
-        <div class="u-num">${esc(numVis(v.s))}${volo ? ` <a class="sg-volo" href="${voloHref(v.s)}" title="Modifica questo sottogancio (il controllo resta aperto)" aria-label="Modifica sottogancio">✏️</a>` : ''}</div>
+        <div class="u-num">${esc(numVis(v.s))}${volo ? ` <a class="sg-volo" href="${voloHref(v.s)}" title="Modifica questo sottogancio (il controllo resta aperto)" aria-label="Modifica sottogancio">⚙️</a>` : ''}</div>
         <div class="u-den">${esc(v.p.denominazione)}</div>
         <div class="u-dim">${sub(v)}</div>
         ${(() => { const st = storicoVoce(v); return st.length ? `<div class="u-storia"><small>controlli precedenti</small><div>${st.map((x) => `<span class="u-st" style="--c:${x.col}"><i>${esc(x.data)}</i><em class="${classeCod(x.cod)}">${esc(x.cod || '—')}</em></span>`).join('')}</div></div>` : '<div class="u-prima">nessun controllo precedente</div>'; })()}
