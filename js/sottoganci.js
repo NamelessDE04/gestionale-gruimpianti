@@ -328,7 +328,9 @@ window.SG = (function () {
     return m ? m[1] + String(+m[2] + 1).padStart(m[2].length, '0') : ult + '-1';
   }
 
-  function formSottogancio(el, S, id, cliIdNuovo) {
+  function formSottogancio(el, S, id, cliIdNuovo, torna) {
+    // aperto dal controllo (✏️): salvando o annullando si torna al controllo, che resta aperto
+    torna = torna && /^sottoganci\/c\/[^/]+\/giro\//.test(torna) ? '#/' + torna : '';
     const orig = id ? S.sottoganci.find((x) => x.id === id) : null;
     if (id && !orig) { el.innerHTML = '<p class="nessuno">Sottogancio non trovato.</p>'; return { titolo: 'Sottogancio', indietro: '#/sottoganci' }; }
     const s = orig ? JSON.parse(JSON.stringify(orig)) : {
@@ -362,7 +364,7 @@ window.SG = (function () {
         <div class="azioni-form">
           ${id ? '<button type="button" class="btn danger ghost" id="btnElimina">Elimina</button>' : ''}
           <span class="grow"></span>
-          <a class="btn ghost" href="#/sottoganci/c/${s.sedeId}">Annulla</a>
+          <a class="btn ghost" href="${torna || '#/sottoganci/c/' + s.sedeId}">${torna ? '↩ Torna al controllo' : 'Annulla'}</a>
           <button class="btn" type="submit">Salva</button>
         </div>
         ${storico ? `<h2 class="sez-form">Storico controlli</h2><div class="storico">${storico}</div>` : ''}
@@ -417,7 +419,7 @@ window.SG = (function () {
         primaTitolo: s.parti.length > 1 && f.primaTitolo.checked });
       if (s.primaTitolo && !orig?.primaTitolo) await togliGiudiziTitolo(S, [s]);
       await UI.salva('sottoganci', s); UI.toast('Sottogancio salvato', 'ok');
-      location.hash = '#/sottoganci/c/' + s.sedeId;
+      location.hash = torna || '#/sottoganci/c/' + s.sedeId;
     };
     const d = el.querySelector('#btnElimina');
     if (d) d.onclick = async () => {
@@ -426,7 +428,7 @@ window.SG = (function () {
       for (const g of giriDi(S, s.sedeId).filter((g) => g.righe[s.id])) { delete g.righe[s.id]; await UI.salva('giriSottoganci', g); }
       await Backend.remove('sottoganci', s.id); location.hash = '#/sottoganci/c/' + s.sedeId;
     };
-    return { titolo: id ? (s.senzaNumero ? 'Senza numero' : 'Sottogancio ' + s.numero) : 'Nuovo sottogancio', indietro: '#/sottoganci/c/' + s.sedeId, live: false };
+    return { titolo: id ? (s.senzaNumero ? 'Senza numero' : 'Sottogancio ' + s.numero) : 'Nuovo sottogancio', indietro: torna || '#/sottoganci/c/' + s.sedeId, live: false };
   }
 
   // ---------- CONTROLLO TRIMESTRALE (giro) ----------
@@ -472,6 +474,9 @@ window.SG = (function () {
         if (n !== undefined && (r.note[v.pi] || '') !== n) { r.note[v.pi] = n; daBozza.push('n:' + v.key); }
       });
     }
+    // ✏️ scorciatoia: modifica il sottogancio e torna qui (il controllo si salva uscendo e si riprende uguale)
+    const volo = UT.puo('sg.modificaVolo') && !UT.solaLettura();
+    const voloHref = (sg) => `#/sottoganci/s/${sg.id}?torna=${encodeURIComponent(location.hash.replace(/^#\/?/, '').split('?')[0])}`;
     const msgElim = (v) => `<div class="sg2-elim">\\ eliminato il ${esc(dataBreve(v.elim.data))} (fascetta ${esc(SLOT[v.elim.slot - 1].nome)}) · non si può cambiare</div>`;
     // un sottogancio è "fatto" quando tutti i suoi componenti hanno il giudizio
     const completo = (s) => idxG(s).every((i) => g.righe[s.id].codici[i]);
@@ -533,7 +538,7 @@ window.SG = (function () {
             <div class="sg2-gi gi-parte" data-k="${v.key}">
               <div class="h"><b class="n ${v.pi ? 'comp' : ''}">${esc(numVis(v.s))}</b>
                 <span class="d">${esc(v.p.denominazione)}<small>${sub(v)}${prima(v) ? ` · prima: <em class="${classeCod(prima(v))}">${esc(prima(v))}</em>` : ''}</small></span>
-                <button type="button" class="pen" data-pen aria-label="Note">✎</button></div>
+                ${volo ? `<a class="pen sg-volo" href="${voloHref(v.s)}" title="Modifica questo sottogancio (il controllo resta aperto)" aria-label="Modifica sottogancio">✏️</a>` : ''}<button type="button" class="pen" data-pen aria-label="Note">✎</button></div>
               ${v.elim ? msgElim(v) : bottoni('sg2-bt', v)}
               <div class="notina" data-vedi></div>
               <input class="gi-nota" data-nota placeholder="Note" value="${esc(String(g.righe[v.s.id].note[v.pi] || '').toUpperCase())}" hidden>
@@ -700,7 +705,7 @@ window.SG = (function () {
       const v = voci[corrente], cod = g.righe[v.s.id].codici[v.pi], nota = String(g.righe[v.s.id].note[v.pi] || '').toUpperCase();
       uno.innerHTML = `
         <div class="u-pos">${corrente + 1} di ${voci.length}</div>
-        <div class="u-num">${esc(numVis(v.s))}</div>
+        <div class="u-num">${esc(numVis(v.s))}${volo ? ` <a class="sg-volo" href="${voloHref(v.s)}" title="Modifica questo sottogancio (il controllo resta aperto)" aria-label="Modifica sottogancio">✏️</a>` : ''}</div>
         <div class="u-den">${esc(v.p.denominazione)}</div>
         <div class="u-dim">${sub(v)}</div>
         ${(() => { const st = storicoVoce(v); return st.length ? `<div class="u-storia"><small>controlli precedenti</small><div>${st.map((x) => `<span class="u-st" style="--c:${x.col}"><i>${esc(x.data)}</i><em class="${classeCod(x.cod)}">${esc(x.cod || '—')}</em></span>`).join('')}</div></div>` : '<div class="u-prima">nessun controllo precedente</div>'; })()}
@@ -956,7 +961,7 @@ window.SG = (function () {
     if (!a) return cartelle(el, S);
     if (a === 'cartella-nuova') return formCartella(el, S, null);
     if (a === 'cartella') return formCartella(el, S, b);
-    if (a === 's') return formSottogancio(el, S, b, null);
+    if (a === 's') return formSottogancio(el, S, b, null, query.get('torna'));
     if (a === 'c' && cmd === 'nuovo') return formSottogancio(el, S, null, b);
     if (a === 'c' && cmd === 'giro') return formGiro(el, S, b, +x, +y);
     if (a === 'c' && cmd === 'stampa') return SGStampa.render(el, S, b, +x);
