@@ -695,13 +695,30 @@ window.UT = (function () {
     if (!u) return;
     const r = ruoloDi(u), ru = r === 'ru';
     const voci = FUNZIONI.filter((f) => !(ru && f.scrive));
-    const gruppi = [...new Set(voci.map((f) => f.g))];
+    // raggruppate come le sezioni della pagina principale; prima di tutto «vedere la sezione»
+    const SEZ = [
+      ['📋 Rapportini e DDT', ['sez.rapportini', 'sez.ddt', 'rap.scrivere', 'ddt.scrivere', 'firma.grande', 'ddt.prezzi', 'ddt.prezzi.modifica', 'ordini', 'ordini.modifica']],
+      ['📝 Promemoria per l\'ufficio', ['promemoria', 'promemoria.scrivere', 'promemoria.fatto']],
+      ['✅ Schede di controllo', ['sez.schede', 'ctr.fare', 'ctr.elimina', 'ctr.voci', 'ctr.modelli', 'ctr.modelloSede', 'imp.tipi']],
+      ['🪝 Controllo sottoganci', ['ctr.fili', 'sg.azzera', 'sg.modificaVolo', 'sg.trasferisci', 'sg.cartelle']],
+      ['🗓 Lavagna', ['sez.lavagna']],
+      ['📇 Anagrafiche', ['sez.clienti', 'sez.impianti', 'sez.layout', 'sez.mezzi', 'sez.fornitori', 'anag.modifica', 'forn.modifica', 'anag.congela', 'anag.scambia', 'anag.controlla', 'anag.eliminaTutto', 'layout.modifica']],
+      ['📦 Magazzino ricambi', ['sez.magazzino', 'mag.modifica']],
+      ['📤 Invia e PDF', ['stampa', 'invio']],
+      ['🏗 GHO ELIGIO', ['sez.gho', 'gho.ore', 'gho.schede', 'gho.prezzi', 'gho.prezzi.modifica', 'cablaggio.test', 'cablaggio.schede', 'cablaggio.modifica']],
+      ['💶 Listino prezzi', ['prezzi', 'prezzi.modifica']],
+    ];
+    const sezDi = (f) => (SEZ.find(([, ks]) => ks.includes(f.k)) || ['⚙️ Altro'])[0];
+    const ordine = (f) => { const i = SEZ.findIndex(([, ks]) => ks.includes(f.k)); return i < 0 ? [99, 0] : [i, SEZ[i][1].indexOf(f.k)]; };
+    voci.sort((a, b) => { const [x1, y1] = ordine(a), [x2, y2] = ordine(b); return x1 - x2 || y1 - y2; });
+    const nomeF = (f) => f.k.startsWith('sez.') ? '👁 Vedere la sezione: ' + f.nome : f.nome;
+    const gruppi = [...new Set(voci.map(sezDi))];
     const diverso = (f) => typeof u.permessi?.[f.k] === 'boolean' && u.permessi[f.k] !== f.def.includes(r);
     UI.modal({
       titolo: '🔑 Funzioni di ' + u.nome, largo: true, testoSalva: 'Salva',
       infoTxt: `Accendi o spegni quello che ${u.nome} può fare. Si parte da quello che prevede il livello «${RUOLI[r]}»; le voci con ✱ sono state cambiate a mano. Con «Ripristina» si torna a quello del livello.${ru ? ' Risorse Umane è in sola lettura: le funzioni che modificano i dati non compaiono (per darle cambia il livello in Tecnico).' : ''} Le funzioni nuove dell\'app compariranno qui da sole.`,
       valori: Object.fromEntries(voci.map((f) => ['f_' + f.k.replace(/\./g, '_'), puoPer(u, r, f.k)])),
-      campi: gruppi.flatMap((g) => [{ tipo: 'titolo', label: g }, ...voci.filter((f) => f.g === g).map((f) => ({ k: 'f_' + f.k.replace(/\./g, '_'), label: f.nome + (diverso(f) ? ' ✱' : ''), tipo: 'sino' }))]),
+      campi: gruppi.flatMap((g) => [{ tipo: 'titolo', label: g }, ...voci.filter((f) => sezDi(f) === g).map((f) => ({ k: 'f_' + f.k.replace(/\./g, '_'), label: nomeF(f) + (diverso(f) ? ' ✱' : ''), tipo: 'sino' }))]),
       onSalva: async (v) => {
         const permessi = {};
         voci.forEach((f) => { const on = !!v['f_' + f.k.replace(/\./g, '_')]; if (on !== f.def.includes(r)) permessi[f.k] = on; });

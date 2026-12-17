@@ -2279,3 +2279,4 @@ textarea.sg-dim { resize: none; overflow: hidden; min-height: 0; line-height: 1.
 .sg-tras-r[hidden] { display: none; }
 .sg-volo { text-decoration: none; }
 .u-num .sg-volo { font-size: .55em; vertical-align: middle; margin-left: 6px; }
+.modal-check input[type=checkbox] { flex: 0 0 auto; }
