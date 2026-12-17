@@ -784,6 +784,19 @@ window.SG = (function () {
     const conAltri = (mie) => { const ids = new Set(mie.map((x) => x.id || x)); return [...mie, ...((remoto() || {}).tecnici || []).filter((x) => !ids.has(x.id || x) && !tecIniziali.has(x.id || x))]; };
     const suDati = (e) => { if (!document.body.contains(f)) { window.removeEventListener('gid-dati', suDati); return; } if (e.detail === 'giriSottoganci') fondi(true); };
     window.addEventListener('gid-dati', suDati);
+    // ⚙️ modifica al volo: prima di andare mi segno la ricerca e il sottogancio, al ritorno li rimetto come erano
+    el.addEventListener('click', (e) => { const a = e.target.closest('.sg-volo'); if (!a) return;
+      const k = a.closest('[data-k]')?.dataset.k || voci[corrente]?.key;
+      try { sessionStorage.setItem('gid_sg_volo', JSON.stringify({ h: location.hash.split('?')[0], t: cerca.value, k })); } catch (er) {} });
+    try {
+      const rv = JSON.parse(sessionStorage.getItem('gid_sg_volo') || 'null'); sessionStorage.removeItem('gid_sg_volo');
+      if (rv && rv.h === location.hash.split('?')[0]) {
+        const j = voci.findIndex((v) => v.key === rv.k);
+        if (j >= 0) { corrente = j; evidenzia(); }
+        if (rv.t) { cerca.value = rv.t; filtra(); }
+        if (j >= 0) { if (modoGiro === 'uno') { corrente = j; disegnaUno(); } else setTimeout(() => riga(rv.k)?.scrollIntoView({ block: 'center' }), 50); }
+      }
+    } catch (er) {}
     if (daBozza.length) { sporco = true; const n = daBozza.filter((k) => !k.startsWith('n:')).length;
       setTimeout(() => UI.toast(`↩️ Ripresi ${n} giudizi non ancora salvati (l'app si era chiusa prima di salvarli)`, 'ok'), 400); }
     // salvataggio automatico poco dopo ogni giudizio: chi lavora sugli altri dispositivi vede subito i tuoi
