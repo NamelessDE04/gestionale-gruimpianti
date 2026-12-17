@@ -207,6 +207,7 @@ window.SG = (function () {
           ${UI.menu([
             UT.puo('stampa') && { t: `🖨️ Elenco ${anno} per il cliente`, href: `#/sottoganci/c/${cliId}/stampa/${anno}` },
             { t: '⚙ Impostazioni elenco (titolo, fogli separati)', href: `#/sottoganci/cartella/${cliId}` },
+            UT.puo('sg.fascette') && { t: '🏷 Verifica fascette (provvisoria)', href: `#/sottoganci/c/${cliId}/fascette` },
             UT.puo('sg.trasferisci') && { t: '⇄ Trasferisci sottoganci in un altro stabilimento', href: `#/sottoganci/c/${cliId}/trasferisci` },
             UT.puo('sg.cartelle') && { t: '🏷 Righe titolo dei sottoganci composti', href: `#/sottoganci/c/${cliId}/titoli` },
             { t: '🏢 Anagrafica cliente', href: `#/clienti/${c.clienteId}` },
@@ -218,6 +219,7 @@ window.SG = (function () {
             return `<button type="button" class="${ok ? 'fatta' : ''} ${ok && aperto(ok) ? 'in-corso' : ''} ${sel ? 'scelta' : ''}" style="--c:${s.col}" data-sceglif="${s.n}">${ok ? (aperto(ok) ? '⏸' : '✓') + ' ' : ''}${s.nome}${ok && !aperto(ok) ? ' ' + dataBreve(ok.data).replace(/\/\d+$/, '') : ''}</button>`; }).join('')}
         </div>
         ${UT.puo('sg.cartelle') && daSistemare(S, cliId).length ? `<a class="avviso-m st-b-scadenza" href="#/sottoganci/c/${cliId}/titoli"><span class="av-ico">🏷</span><span class="grow"><b>${daSistemare(S, cliId).length} sottoganci composti da sistemare</b><span>La prima riga sembra solo il nome dell'insieme (es. tirante): va tenuta come titolo, senza giudizio</span></span>›</a>` : ''}
+        ${UT.puo('sg.fascette') && /PROFIL/i.test(c.nome || '') ? `<a class="btn vf-apri" href="#/sottoganci/c/${cliId}/fascette">🏷 Verifica fascette (provvisoria)</a>` : ''}
         ${prossimo && !UT.solaLettura() && UT.puo('ctr.fare') ? `<a class="sg2-inizia" style="--c:${prossimo.col}" href="#/sottoganci/c/${cliId}/giro/${anno}/${prossimo.n}">▶ ${giaFatta ? 'Rivedi o correggi' : inCorso ? 'Continua' : 'Inizia'} controllo fascetta ${prossimo.nome.toUpperCase()}<small>${prossimo.n}° controllo del ${anno}${inCorso ? ` · ${Object.values(inCorso.righe).reduce((n, r) => n + r.codici.filter(Boolean).length, 0)} giudizi già dati` : giaFatta ? ' · già fatto il ' + dataBreve(sl[prossimo.n - 1].data) : ''}</small></a>`
           : !prossimo ? `<p class="sg2-finito">✓ Tutti e 4 i controlli del ${anno} sono fatti</p>` : ''}
         ${!UT.solaLettura() && UT.puo('anag.modifica') ? `<a class="btn ghost sg2-nuovo" href="#/sottoganci/c/${cliId}/nuovo">＋ Aggiungi sottogancio</a>` : ''}
@@ -910,6 +912,85 @@ window.SG = (function () {
     return { titolo: 'Righe titolo', indietro: '#/sottoganci/c/' + cliId, live: false };
   }
 
+  // ================= PROVVISORIO: VERIFICA FASCETTE =================
+  // Ripasso veloce: per ogni sottogancio si guarda solo se la fascetta c'è ancora.
+  // Mostra il giudizio e il colore dell'ultimo controllo; ✔ c'è / ✖ manca, e il sottogancio scende in fondo.
+  // Le spunte stanno in «impostazioni» (tipo verificaFascette), un documento per sottogancio: più telefoni insieme senza conflitti.
+  // Da togliere tutto quando Luca dà l'ok (cerca «verificaFascette» / «paginaFascette» / «vf-»).
+  function ultimoControllo(S, sg) {
+    const gs = S.giriSottoganci.filter((g) => g.righe?.[sg.id] && (g.righe[sg.id].codici || []).some((x, i) => x && conGiudizio(sg, i)))
+      .sort((a, b) => (b.anno - a.anno) || (b.slot - a.slot));
+    if (!gs.length) return null;
+    const g = gs[0], cod = [...new Set(g.righe[sg.id].codici.filter((x, i) => x && conGiudizio(sg, i)))];
+    return { g, cod, slot: SLOT[g.slot - 1] };
+  }
+  function paginaFascette(el, S, cliId) {
+    const c = cliente(S, cliId); if (!c) { el.innerHTML = '<p class="nessuno">Cartella non trovata.</p>'; return { titolo: 'Verifica fascette' }; }
+    const lista = S.sottoganci.filter((s) => s.sedeId === cliId && !s.dismesso).sort(ordinaNum);
+    const doc = (s) => S.impostazioni.find((d) => d.id === `vf-${cliId}-${s.id}`);
+    const sola = UT.solaLettura();
+    const riga = (s) => {
+      const u = ultimoControllo(S, s), d = doc(s), st = d?.stato || '';
+      return `<div class="vf-r ${st ? 'vf-' + st : ''}" data-id="${s.id}" data-cerca="${esc([s.numero, ...s.parti.map((p) => p.denominazione)].join(' ').toLowerCase())}">
+        <div class="vf-n">${esc(numVis(s))}</div>
+        <div class="vf-t"><b>${esc(s.parti[0].denominazione || '—')}</b>
+          <div class="vf-u">${u ? `${u.cod.map((x) => `<em class="${classeCod(x)}">${esc(x)}</em>`).join(' ')}
+            <span class="vf-col" style="--c:${u.slot.col}">${u.slot.nome.toUpperCase()} ${u.g.anno}</span> <small class="muted">${esc(dataBreve(u.g.data))}</small>` : '<small class="muted">mai controllato</small>'}</div>
+          ${st === 'manca' ? `<div class="vf-manca">✖ MANCA la fascetta${u ? ` <b class="vf-col" style="--c:${u.slot.col}">${u.slot.nome.toUpperCase()}</b>` : ''}</div>` : ''}
+          ${d ? `<small class="muted">${st === 'ok' ? '✔ fascetta a posto' : 'segnato'} da ${esc(d.chi || '')}</small>` : ''}
+        </div>
+        ${sola ? '' : `<div class="vf-az">${st ? `<button type="button" class="btn ghost small" data-vf="">↺ Rifai</button>` : `<button type="button" class="btn vf-si" data-vf="ok">✔ C'è</button><button type="button" class="btn vf-no" data-vf="manca">✖ Manca</button>`}</div>`}
+      </div>`;
+    };
+    const disegna = () => {
+      S = App.dati() || S;
+      const fatti = lista.filter((s) => doc(s)?.stato), da = lista.filter((s) => !doc(s)?.stato);
+      const manca = fatti.filter((s) => doc(s).stato === 'manca');
+      const perCol = {}; manca.forEach((s) => { const u = ultimoControllo(S, s); const k = u ? u.slot.nome : 'colore non noto'; perCol[k] = (perCol[k] || 0) + 1; });
+      const t = (el.querySelector('#vfCerca')?.value || '');
+      el.innerHTML = `
+        <section class="cli vf">
+          <div class="card"><h1>🏷 Verifica fascette ${UI.info('Ripasso veloce, non è un controllo: per ogni sottogancio guarda solo se la fascetta c\'è ancora. Accanto vedi il giudizio e il colore della fascetta dell\'ultimo controllo. Tocca ✔ C\'è oppure ✖ Manca: il sottogancio scende in fondo. Con ↺ lo rimetti da verificare. Si può fare in più persone insieme.')}</h1>
+            <p class="muted small">${esc(nomeCliente(c))} · <b>${fatti.length}/${lista.length}</b> verificati${manca.length ? ` · <b class="vf-rosso">${manca.length} senza fascetta</b>` : ''}</p>
+            ${manca.length ? `<p class="vf-riep">Fascette da rimettere: ${Object.entries(perCol).map(([k, n]) => `<b>${n} ${esc(k.toUpperCase())}</b>`).join(' · ')}</p>` : ''}
+            <input type="search" id="vfCerca" class="cerca" placeholder="🔍 CERCA N° O NOME" autocomplete="off" value="${esc(t)}">
+          </div>
+          <div class="card vf-lista">${da.map(riga).join('') || '<p class="nessuno">Tutti verificati 👍</p>'}</div>
+          ${fatti.length ? `<h3 class="vf-tit">✔ Già verificati (${fatti.length})</h3><div class="card vf-lista">${[...manca, ...fatti.filter((s) => doc(s).stato !== 'manca')].map(riga).join('')}</div>` : ''}
+          ${fatti.length && !sola ? `<p class="centro"><button type="button" class="btn ghost small" id="vfAzzera">↺ Ricomincia la verifica da capo</button></p>` : ''}
+        </section>`;
+      const cerca = el.querySelector('#vfCerca');
+      const filtra = () => { const q = cerca.value.trim().toLowerCase(); el.querySelectorAll('.vf-r').forEach((r) => (r.hidden = !!q && !r.dataset.cerca.includes(q))); };
+      cerca.oninput = filtra; filtra();
+      el.querySelectorAll('[data-vf]').forEach((b) => (b.onclick = async () => {
+        const id = b.closest('.vf-r').dataset.id, k = `vf-${cliId}-${id}`, stato = b.dataset.vf;
+        const vecchio = S.impostazioni.find((d) => d.id === k);
+        if (!stato) { if (vecchio) { await Backend.remove('impostazioni', k); S.impostazioni = S.impostazioni.filter((d) => d.id !== k); } }
+        else { const d = { id: k, tipo: 'verificaFascette', sedeId: cliId, sgId: id, stato, data: new Date().toISOString(), chi: UT.attuale()?.nome || '' };
+          await UI.salva('impostazioni', d); S.impostazioni = [...S.impostazioni.filter((x) => x.id !== k), d]; }
+        const y = window.scrollY; disegna(); window.scrollTo(0, y);
+        if (cerca.value) { const c2 = el.querySelector('#vfCerca'); c2.focus({ preventScroll: true }); c2.select(); }
+      }));
+      const az = el.querySelector('#vfAzzera');
+      if (az) az.onclick = async () => {
+        if (!UI.conferma('Cancellare tutte le spunte della verifica fascette di questa cartella?')) return;
+        for (const d of S.impostazioni.filter((x) => x.tipo === 'verificaFascette' && x.sedeId === cliId)) await Backend.remove('impostazioni', d.id);
+        S.impostazioni = S.impostazioni.filter((x) => !(x.tipo === 'verificaFascette' && x.sedeId === cliId)); disegna();
+      };
+    };
+    disegna();
+    // spunte degli altri telefoni: ridisegno quando arrivano (mi tolgo appena si cambia pagina)
+    const suDati = (e) => {
+      if (!el.isConnected || !el.querySelector('.vf')) { window.removeEventListener('gid-dati', suDati); return; }
+      if (e.detail !== 'impostazioni') return;
+      const foc = document.activeElement?.id === 'vfCerca', y = window.scrollY; disegna(); window.scrollTo(0, y);
+      if (foc) el.querySelector('#vfCerca').focus({ preventScroll: true });
+    };
+    window.addEventListener('gid-dati', suDati);
+    return { titolo: 'Verifica fascette', indietro: '#/sottoganci/c/' + cliId, live: false };
+  }
+  // ================= fine PROVVISORIO =================
+
   // ---------- TRASFERIMENTO di sottoganci in un altro stabilimento (sede) ----------
   // i controlli già fatti restano nella cartella di prima (con il sottogancio dentro); da qui in poi si controlla nella nuova
   function paginaTrasferisci(el, S, cliId) {
@@ -978,6 +1059,7 @@ window.SG = (function () {
     if (a === 'c' && cmd === 'nuovo') return formSottogancio(el, S, null, b);
     if (a === 'c' && cmd === 'giro') return formGiro(el, S, b, +x, +y);
     if (a === 'c' && cmd === 'stampa') return SGStampa.render(el, S, b, +x);
+    if (a === 'c' && cmd === 'fascette') return UT.puo('sg.fascette') ? paginaFascette(el, S, b) : cartella(el, S, b, query);
     if (a === 'c' && cmd === 'trasferisci') return UT.puo('sg.trasferisci') ? paginaTrasferisci(el, S, b) : cartella(el, S, b, query);
     if (a === 'c' && cmd === 'titoli') return UT.puo('sg.cartelle') ? paginaTitoli(el, S, b) : cartella(el, S, b, query);
     if (a === 'c') return cartella(el, S, b, query);
