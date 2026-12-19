@@ -157,7 +157,10 @@ window.CONF = (function () {
     for (const [sid, rp] of Object.entries(p.righe || {})) {
       const ra = m.righe[sid];
       if (!ra) { m.righe[sid] = JSON.parse(JSON.stringify(rp)); continue; }
+      const codA = [...(ra.codici || [])];
       ['codici', 'note', 'fili'].forEach((k) => { if (!rp[k]) return; ra[k] = ra[k] || []; rp[k].forEach((x, i) => { if (!ra[k][i] && x) ra[k][i] = x; }); });
+      // ora e chi seguono il giudizio che resta
+      if (rp.vid) { ra.vid = ra.vid || []; rp.vid.forEach((x, i) => { if (!codA[i] && rp.codici?.[i] && x) ra.vid[i] = x; }); }
     }
     const ids = new Set((m.tecnici || []).map((t) => t.id || t));
     (p.tecnici || []).forEach((t) => { if (!ids.has(t.id || t)) { m.tecnici = [...(m.tecnici || []), t]; ids.add(t.id || t); } });

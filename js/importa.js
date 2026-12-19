@@ -45,7 +45,7 @@ window.IMPORTA = (function () {
           Object.entries(gi.righe || {}).forEach(([num, r]) => {
             const sg = tutti.find((x) => norm(x.numero) === norm(num));
             if (!sg) return;
-            righe[sg.id] = { codici: sg.parti.map((_, i) => String((r.codici || [])[i] || '').toUpperCase()), note: sg.parti.map((_, i) => String((r.note || [])[i] || '')) };
+            righe[sg.id] = { codici: sg.parti.map((_, i) => String((r.codici || [])[i] || '').trim().toUpperCase().replace(/^\/$/, '\\')), note: sg.parti.map((_, i) => String((r.note || [])[i] || '')) };
           });
           if (!Object.keys(righe).length) return;
           out.giri.push({ id: uid(), sedeId: sd.id, clienteId: doc.id, anno, slot, data: gi.data || '', tecnici: [], tecnico: gi.tecnico || '', righe, noteGenerali: gi.noteGenerali || '', firmaTecnico: null });

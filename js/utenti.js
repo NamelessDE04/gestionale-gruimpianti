@@ -108,7 +108,6 @@ window.UT = (function () {
     { g: 'Sezioni dell\'app (vedere)', k: 'sez.magazzino', nome: 'Magazzino ricambi e inventario (codici, ubicazioni e quantità, senza prezzi)', def: TUTTI },
     { g: 'Lavoro', k: 'sg.azzera', nome: 'Controllo sottoganci: «↺ Azzera e ricomincia» (cancella tutti i giudizi del controllo in corso)', def: LAVORO, scrive: true },
     { g: 'Lavoro', k: 'sg.modificaVolo', nome: 'Sottoganci: ⚙️ modificare un sottogancio al volo durante il controllo', def: [], scrive: true },
-    { g: 'Lavoro', k: 'sg.fascette', nome: 'Sottoganci: 🏷 verifica fascette (provvisoria)', def: LAVORO },
     { g: 'Lavoro', k: 'sg.trasferisci', nome: 'Sottoganci: trasferirli in un altro stabilimento', def: LAVORO, scrive: true },
     { g: 'Lavoro', k: 'ctr.fili', nome: 'Campo «Fili rotti» sulle funi nei controlli dei sottoganci', def: LAVORO, scrive: true },
     { g: 'Lavoro', k: 'firma.grande', nome: 'Firma a tutto schermo (rapportini e DDT)', def: TUTTI },
@@ -701,7 +700,7 @@ window.UT = (function () {
       ['📋 Rapportini e DDT', ['sez.rapportini', 'sez.ddt', 'rap.scrivere', 'ddt.scrivere', 'firma.grande', 'ddt.prezzi', 'ddt.prezzi.modifica', 'ordini', 'ordini.modifica']],
       ['📝 Promemoria per l\'ufficio', ['promemoria', 'promemoria.scrivere', 'promemoria.fatto']],
       ['✅ Schede di controllo', ['sez.schede', 'ctr.fare', 'ctr.elimina', 'ctr.voci', 'ctr.modelli', 'ctr.modelloSede', 'imp.tipi']],
-      ['🪝 Controllo sottoganci', ['ctr.fili', 'sg.azzera', 'sg.modificaVolo', 'sg.fascette', 'sg.trasferisci', 'sg.cartelle']],
+      ['🪝 Controllo sottoganci', ['ctr.fili', 'sg.azzera', 'sg.modificaVolo', 'sg.trasferisci', 'sg.cartelle']],
       ['🗓 Lavagna', ['sez.lavagna']],
       ['📇 Anagrafiche', ['sez.clienti', 'sez.impianti', 'sez.layout', 'sez.mezzi', 'sez.fornitori', 'anag.modifica', 'forn.modifica', 'anag.congela', 'anag.scambia', 'anag.controlla', 'anag.eliminaTutto', 'layout.modifica']],
       ['📦 Magazzino ricambi', ['sez.magazzino', 'mag.modifica']],
@@ -1037,7 +1036,6 @@ window.UT = (function () {
       if (p === 'impianti/modelli' || p.startsWith('impianti/modelli/')) { if (no('imp.tipi')) return nonAbil; }
       if (/^sottoganci\/c\/[^/]+\/titoli/.test(p) && no('sg.cartelle')) return nonAbil;
       if (/^sottoganci\/c\/[^/]+\/trasferisci/.test(p) && no('sg.trasferisci')) return nonAbil;
-      if (/^sottoganci\/c\/[^/]+\/fascette/.test(p) && no('sg.fascette')) return nonAbil;
     }
     if (r !== 'ru') return null;
     const modifica = /(^|\/)(nuovo|modifica|cartella-nuova|cartella|giro|modelli)(\/|$)/.test(p) || /^sottoganci\/s\//.test(p)
