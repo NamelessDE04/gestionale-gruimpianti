@@ -112,7 +112,7 @@ window.GHOS = (function () {
         matricola: i.matricola || '', matricolaIspesl: i.matricolaIspesl || '', parancoTipo: i.parancoTipo || '', parancoMt: i.parancoMt || '', parancoAnno: i.parancoAnno || '' } : {},
       campi: [
         { tipo: 'titolo', label: 'Controllo eseguito presso' },
-        { k: 'ghoNome', label: 'Cliente di GHO', req: true, maiuscolo: true },
+        { k: 'ghoNome', label: 'Cliente di GHO', req: true, maiuscolo: true, lista: GHOC.voci(S).map((x) => x.et), aiuto: 'Sceglilo dai clienti GHO: indirizzo e città si mettono da soli' },
         { k: 'ghoIndirizzo', label: 'Indirizzo', maiuscolo: true, placeholder: 'es. VIA ROMA 10' },
         { k: 'ghoCitta', label: 'Città', maiuscolo: true, mezza: true },
         { tipo: 'titolo', label: 'La gru' },
@@ -127,11 +127,14 @@ window.GHOS = (function () {
       ],
       onSalva: async (v) => {
         const id = i?.id || uid();
+        // scelto dai clienti GHO: nome pulito, indirizzo e città della sede (se non scritti a mano)
+        const t = GHOC.trova(S, v.ghoNome);
+        if (t) { v.ghoNome = t.c.nome; v.ghoIndirizzo = v.ghoIndirizzo || t.s.indirizzo || ''; v.ghoCitta = v.ghoCitta || t.s.citta || ''; }
         const doc = { ...(i || {}), id, gho: true, clienteId: 'gho-' + id, sedeId: 'gho-' + id, modello: i?.modello || 'ponte', tipologia: i?.tipologia || '',
           marca: v.marca || '', modelloGru: v.modelloGru || '', matricola: v.matricola || '', matricolaIspesl: v.matricolaIspesl || '',
           parancoTipo: v.parancoTipo || '', parancoMt: v.parancoMt || '', parancoAnno: v.parancoAnno || '',
           paranchi: i?.paranchi || [{ ruolo: 'Primario', portata: '' }],
-          ghoCliente: { nome: v.ghoNome, indirizzo: v.ghoIndirizzo || '', citta: v.ghoCitta || '' } };
+          ghoCliente: { nome: v.ghoNome, indirizzo: v.ghoIndirizzo || '', citta: v.ghoCitta || '', clienteGhoId: t?.c.id || '', sedeGhoId: t?.s.id || '' } };
         await UI.salva('impianti', doc);
         UT.registra(nuovo ? 'creazione' : 'modifica', `Gru GHO ${v.ghoNome}${v.matricola ? ' matr. ' + v.matricola : ''}`);
         UI.toast(nuovo ? 'Gru aggiunta' : 'Dati salvati', 'ok');

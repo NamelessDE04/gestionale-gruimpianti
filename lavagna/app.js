@@ -46,8 +46,13 @@ function anagraficaGestionale() {
   const staff = leggiG('utenti').filter(u => u.attivo !== false && ruolo(u) !== 'ru').map(u => ({ id: u.id, name: u.nome, sigla: (u.nomeBreve || '').trim() }));   // sigla = quella del rapportino (es. VL)
   // mezzi: marca e modello, senza targa; le piattaforme aeree non compaiono sulla lavagna
   const vehicles = leggiG('mezzi').filter(m => !m.dismesso && m.categoria !== 'piattaforma').map(m => ({ id: m.id, name: [m.marca, m.modello].filter(Boolean).join(' ') || 'Mezzo', corto: m.modello || m.marca || 'Mezzo' }));
-  return { clients, staff, vehicles };
+  // clienti di GHO ELIGIO (anagrafica a parte del gestionale): si scelgono solo quando il cliente del lavoro extra è GHO
+  const ghoSedi = leggiG('clientiGho').flatMap(c => (c.sedi?.length ? c.sedi : [{ id: '' }]).map(s => ({
+    id: c.id + '|' + (s.id || ''), name: ((c.sedi || []).length > 1 ? `${c.nome} — ${s.nome || s.citta || 'SEDE'}` : c.nome || '').toUpperCase(), citta: (s.citta || '').toUpperCase()
+  }))).sort((a, b) => a.name.localeCompare(b.name, 'it'));
+  return { clients, staff, vehicles, ghoSedi };
 }
+const isGho = id => /\bGHO\b/i.test(clientById(id)?.ditta || clientById(id)?.full || '');
 const ORDINE = ['yellow', 'green', 'red'];
 const TIPI = { check: 'Controllo periodico', extra: 'Lavoro extra', pers: 'Impegno / assenza' };
 
@@ -163,8 +168,9 @@ const isPast = e => spanDates(e).slice(-1)[0] < todayIso();
 const lineCls = e => e.type === 'check' ? (clientById(e.clientId)?.color || '') : e.type === 'extra' ? 'pen' : 'ink';
 // lavoro extra con un cliente: sulla lavagna la sigla del cliente in rosso davanti al testo (niente magnetino)
 const extraCli = e => (e.type === 'extra' && e.extraClientId ? clientById(e.extraClientId) : null);
-const notaTxt = e => { const c = extraCli(e); return (c ? c.name + ' · ' : '') + (e.text || ''); };
-const notaHtml = e => { const c = extraCli(e); return (c ? `<b class="x-cli">${esc(c.name)}</b> ` : '') + esc(e.text || ''); };
+const ghoTxt = e => (extraCli(e) && e.ghoNome ? ' › ' + e.ghoNome : '');   // lavoro per GHO: anche il loro cliente
+const notaTxt = e => { const c = extraCli(e); return (c ? c.name + ghoTxt(e) + ' · ' : '') + (e.text || ''); };
+const notaHtml = e => { const c = extraCli(e); return (c ? `<b class="x-cli">${esc(c.name + ghoTxt(e))}</b> ` : '') + esc(e.text || ''); };
 const evLabel = e => e.type === 'check' ? (clientById(e.clientId)?.name || '') : notaTxt(e);
 function contHtml({ e, i, n }, cls = 'cont') {
   const last = i === n - 1;
@@ -314,7 +320,7 @@ async function firebaseBackend(cfg) {
     logout() { return a.signOut(auth); },
     // anagrafiche del gestionale (clienti/sedi, utenti, mezzi)
     subscribeGest(cb) {
-      return ['clienti', 'utenti', 'mezzi'].map(k => ascolta(f.collection(fdb, k), null, snap => cb(k, toList(snap)), onErr, 'g_' + k));
+      return ['clienti', 'utenti', 'mezzi', 'clientiGho'].map(k => ascolta(f.collection(fdb, k), null, snap => cb(k, toList(snap)), onErr, 'g_' + k));
     },
     subscribe(col, cb) {
       return ascolta(f.collection(fdb, C(col)), { includeMetadataChanges: true },
@@ -849,7 +855,9 @@ function buildEditor() {
     ? `<div class="seg">${['extra', 'pers'].map(t => `<button type="button" class="seg-btn ${e.type === t ? 'on' : ''}" data-action="ed-type" data-type="${t}">${TIPI[t]}</button>`).join('')}</div>`
     : '';
   const clientField = e.type === 'pers' ? '' : e.type === 'extra'
-    ? `<div class="fld"><span>Cliente (facoltativo)</span>${clientPicker('edXClient', e.extraClientId, 'Nessun cliente')}</div>`
+    ? `<div class="fld"><span>Cliente (facoltativo)</span>${clientPicker('edXClient', e.extraClientId, 'Nessun cliente')}</div>
+       <label class="fld" id="edGhoBox" ${isGho(e.extraClientId) ? '' : 'hidden'}><span>Cliente di GHO</span>
+         <select id="edGho"><option value="">— nessuno —</option>${(state.ghoSedi || []).map(g => `<option value="${esc(g.id)}" ${g.id === e.ghoSedeId ? 'selected' : ''}>${esc(g.name)}${g.citta && !g.name.includes(g.citta) ? ' · ' + esc(g.citta) : ''}</option>`).join('')}</select></label>`
     : (isNew
     ? `<div class="fld"><span>Cliente</span>${clientPicker('edClient', e.clientId, 'Scegli cliente…')}</div>`
     : `<div class="ed-client"><span class="mag ${c?.color || ''}">${esc(c?.name || '?')}</span>
@@ -923,6 +931,7 @@ function syncEdit() {
   e.text = $('#edText').value;
   if ($('#edClient')) e.clientId = $('#edClient').value;
   if ($('#edXClient')) e.extraClientId = $('#edXClient').value;
+  if ($('#edGhoBox')) { $('#edGhoBox').hidden = !isGho(e.extraClientId); e.ghoSedeId = $('#edGho').value; }
 }
 
 function saveEditor() {
@@ -941,6 +950,7 @@ function saveEditor() {
   };
   if (e.type === 'check') obj.clientId = e.clientId;
   if (e.type === 'extra' && clientById(e.extraClientId)) obj.extraClientId = e.extraClientId;
+  if (e.type === 'extra' && isGho(e.extraClientId) && e.ghoSedeId) { const g = (state.ghoSedi || []).find(x => x.id === e.ghoSedeId); obj.ghoSedeId = e.ghoSedeId; obj.ghoNome = g ? g.name : (e.ghoNome || ''); }
   if (e.unsigned && e.type !== 'pers') obj.unsigned = true;
   const old = e.id && eventById(e.id);
   run(db.save('events', obj));

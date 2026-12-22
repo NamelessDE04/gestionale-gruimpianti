@@ -117,6 +117,7 @@ window.UT = (function () {
     { g: 'Ufficio', k: 'ddt.prezzi.modifica', nome: 'DDT: scrivere prezzo e sconto', def: ['master'], scrive: true, eredita: 'ddt.prezzi' },
     { g: 'Lavoro', k: 'mag.modifica', nome: 'Magazzino: aggiungere articoli, caricare merce, modificare quantità e ubicazioni', def: LAVORO, scrive: true },
     { g: 'Lavoro', k: 'gho.ore', nome: 'Registrare le ore GHO', def: LAVORO, scrive: true },
+    { g: 'Lavoro', k: 'gho.clienti', nome: 'GHO: aggiungere e modificare i clienti GHO (anagrafica a parte, con viaggio e km)', def: LAVORO, scrive: true },
     { g: 'Lavoro', k: 'cablaggio.test', nome: 'Configuratore cablaggio: fare il test della gru (check list di collaudo) e salvarlo in GHO › Collaudi', def: LAVORO, scrive: true },
     { g: 'Lavoro', k: 'gho.schede', nome: 'GHO: aggiungere e modificare le gru da controllare per GHO (senza anagrafica)', def: LAVORO, scrive: true },
     { g: 'Anagrafiche', k: 'anag.modifica', nome: 'Aggiungere e modificare clienti, impianti, sottoganci, attrezzi e mezzi', def: LAVORO, scrive: true },
@@ -178,7 +179,7 @@ window.UT = (function () {
   }
 
   // ---------- REGISTRO ATTIVITÀ ----------
-  const NOMI_COL = { invii: 'Invio email', collaudi: 'Rapporto di collaudo', rapportini: 'Rapportino', clienti: 'Cliente', impianti: 'Impianto', sottoganci: 'Sottogancio', giriSottoganci: 'Controllo sottoganci', schedeControllo: 'Scheda di controllo', impostazioni: 'Impostazioni', utenti: 'Utente', mezzi: 'Mezzo', attrezzi: 'Attrezzo sottogancio', controlliAttrezzi: 'Controllo attrezzo', schedeApprofondite: 'Controllo approfondito', oreGho: 'Registro ore GHO', promemoria: 'Promemoria', articoli: 'Articolo di magazzino', ddt: 'DDT', fornitori: 'Fornitore', ghoControlli: 'Controllo GHO' };
+  const NOMI_COL = { invii: 'Invio email', collaudi: 'Rapporto di collaudo', rapportini: 'Rapportino', clienti: 'Cliente', impianti: 'Impianto', sottoganci: 'Sottogancio', giriSottoganci: 'Controllo sottoganci', schedeControllo: 'Scheda di controllo', impostazioni: 'Impostazioni', utenti: 'Utente', mezzi: 'Mezzo', attrezzi: 'Attrezzo sottogancio', controlliAttrezzi: 'Controllo attrezzo', schedeApprofondite: 'Controllo approfondito', oreGho: 'Registro ore GHO', clientiGho: 'Cliente GHO', promemoria: 'Promemoria', articoli: 'Articolo di magazzino', ddt: 'DDT', fornitori: 'Fornitore', ghoControlli: 'Controllo GHO' };
   function descrivi(col, d) {
     if (!d) return NOMI_COL[col] || col;
     const cli = (id) => { const c = S.clienti.find((x) => x.id === id); return c ? CLI.nome(c) : ''; };
@@ -196,6 +197,7 @@ window.UT = (function () {
       case 'rapportini': return `Rapportino ${d.numero || ''}/${d.anno || ''} – ${sede(d.sedeId)}`;
       case 'mezzi': return `Mezzo ${MEZ.nome(d)} ${d.targa || ''}`;
       case 'oreGho': return `Registro ore GHO ${d.data || ''} – ${d.cliente || ''}`;
+      case 'clientiGho': return `Cliente GHO ${d.nome || ''}`;
       case 'fornitori': return `Fornitore ${d.ragioneSociale || ''}`;
       case 'ghoControlli': return `Controllo GHO del ${d.data || ''}`;
       case 'articoli': return `Articolo ${d.codice || ''} ${d.descrizione || ''}`;
@@ -705,7 +707,7 @@ window.UT = (function () {
       ['📇 Anagrafiche', ['sez.clienti', 'sez.impianti', 'sez.layout', 'sez.mezzi', 'sez.fornitori', 'anag.modifica', 'forn.modifica', 'anag.congela', 'anag.scambia', 'anag.controlla', 'anag.eliminaTutto', 'layout.modifica']],
       ['📦 Magazzino ricambi', ['sez.magazzino', 'mag.modifica']],
       ['📤 Invia e PDF', ['stampa', 'invio']],
-      ['🏗 GHO ELIGIO', ['sez.gho', 'gho.ore', 'gho.schede', 'gho.prezzi', 'gho.prezzi.modifica', 'cablaggio.test', 'cablaggio.schede', 'cablaggio.modifica']],
+      ['🏗 GHO ELIGIO', ['sez.gho', 'gho.ore', 'gho.clienti', 'gho.schede', 'gho.prezzi', 'gho.prezzi.modifica', 'cablaggio.test', 'cablaggio.schede', 'cablaggio.modifica']],
       ['💶 Listino prezzi', ['prezzi', 'prezzi.modifica']],
     ];
     const sezDi = (f) => (SEZ.find(([, ks]) => ks.includes(f.k)) || ['⚙️ Altro'])[0];

@@ -128,7 +128,7 @@ window.CABT = (function () {
       el.innerHTML = `
         <section class="ct">
           <div class="card ct-testa"><h1>${prec ? 'Modifica collaudo' : 'Test gru'} · ${esc(s.nome || '')} ${info('Rispondi a tutte le voci: ✔ fatto / ok, ✘ non va. Sulle voci con ⚙ trovi la linea guida dei parametri inverter GD20 e GD28 e puoi segnare «inverter non presente». Alla fine salva: la check list va in GHO ELIGIO › Collaudi.')}</h1>
-            <div class="ct-campi"><label>Cliente / commessa<input id="ctCli" value="${esc(R.cliente)}" autocomplete="off"></label><label>Matricola gru<input id="ctMat" value="${esc(R.matricola)}" autocomplete="off"></label></div>
+            <div class="ct-campi"><label>Cliente / commessa<input id="ctCli" list="ctCliL" value="${esc(R.cliente)}" autocomplete="off"><datalist id="ctCliL">${GHOC.voci(S).map((x) => `<option value="${esc(x.et)}">`).join('')}</datalist></label><label>Matricola gru<input id="ctMat" value="${esc(R.matricola)}" autocomplete="off"></label></div>
             <p class="muted small">${prec ? fmt((prec.data || '').slice(0, 10)) + ' · tecnico ' + esc(prec.tecnico || '—') : fmt(UI.oggi()) + ' · tecnico ' + esc(UT.breve(io))} · <b>${fatti}/${voci.length}</b> voci fatte</p></div>
           <div class="card ct-targa ct-riass"><div class="ct-rh"><b>Dati di targa motori</b><button type="button" class="btn ghost small" id="ctTarga">✏️ Modifica</button></div>${targaHtml(true)}</div>
           <ol class="ct-lista">${voci.map((v, k) => { const r = R.esiti[k]; return `<li class="ct-v ${r ? 'ct-es' + r : ''}">
