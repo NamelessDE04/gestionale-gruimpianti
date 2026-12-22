@@ -26,7 +26,9 @@ window.GHO = (function () {
   // Interventi vecchi: persone uguali per tutti i giorni, mezzi e materiale tutti sul primo giorno.
   const persG = (r, g) => g.persone || r.persone || [];
   const mezziG = (r, g, i) => (g.mezzi ? g.mezzi : i === 0 ? mezziDi(r) : []);
-  const matG = (r, g, i) => (g.materiali ? g.materiali : i === 0 ? r.materiali || [] : []);
+  // il materiale sta nella gru su cui è stato usato (g.matGru); negli interventi vecchi stava nel giorno (o tutto sul primo giorno)
+  const matG = (r, g, i) => (g.matGru ? (g.lavori || []).flatMap((l) => l.materiali || []) : g.materiali ? g.materiali : i === 0 ? r.materiali || [] : []);
+  const matSciolto = (r, g, i) => (g.matGru ? [] : matG(r, g, i));   // materiale vecchio non legato a una gru
   // piattaforme e gru (con la descrizione dei lavori) sono del giorno; negli interventi vecchi stanno tutte sul primo giorno
   const piattG = (r, g, i) => (g.piattaforme ? g.piattaforme : i === 0 ? r.piattaforme || [] : []);
   const lavoriG = (r, g, i) => (g.lavori ? g.lavori : i === 0 && (r.gru || r.descrizione) ? [{ gru: r.gru || '', descrizione: r.descrizione || '' }] : []);
@@ -87,17 +89,20 @@ window.GHO = (function () {
     // un blocco per giorno: data, orari, viaggio e km, persone, piattaforme, gru con i lavori, materiale
     const blocco = (g, i) => {
       const ms = mezziG(r, g, i), km = ms.filter((m) => num(m.km)).map((m) => `${m.km} km${nostro(m) ? '' : ' (mezzo vostro)'}`).join(' + ');
-      const np = nPersG(r, g), pt = piattG(r, g, i).filter((p) => p.tipo || num(p.ore)), lv = lavoriG(r, g, i).filter((l) => l.gru || l.descrizione);
-      const mat = matG(r, g, i).filter((m) => m.descrizione || m.codice);
-      return [
+      const np = nPersG(r, g), pt = piattG(r, g, i).filter((p) => p.tipo || num(p.ore)), lv = lavoriG(r, g, i).filter((l) => l.gru || l.descrizione || (l.materiali || []).length);
+      const pieni = (ms) => (ms || []).filter((m) => m.descrizione || m.codice);
+      const elencoMat = (ms) => 'Materiale utilizzato:\n' + ms.map((m) => '• ' + matTxt(m)).join('\n');
+      // ogni gru: numero, lavori fatti e, sotto, il suo materiale
+      const gru = lv.map((l) => [`${l.gru ? 'GRU ' + l.gru + ':' : ''}${l.gru && l.descrizione ? '\n' : ''}${l.descrizione || ''}`.trim(), pieni(l.materiali).length ? elencoMat(pieni(l.materiali)) : ''].filter(Boolean).join('\n\n'));
+      const sciolto = pieni(matSciolto(r, g, i));
+      const testa = [
         `▶ ${nomeG(g.data)}`,
         orariG(g).length ? 'Orari: ' + orariG(g).join(' e ') : '',
         (g.viaggio || km) ? 'Viaggio: ' + [g.viaggio && oreTesto(g.viaggio), km].filter(Boolean).join(' - ') : '',
         `Persone: ${np}`,
-        pt.length ? 'Piattaforme: ' + pt.map(piattTxt).join(' + ') : '',
-        ...lv.map((l) => `${l.gru ? 'GRU ' + l.gru + ': ' : ''}${l.descrizione || ''}`.trim()),
-        mat.length ? 'Materiale usato:\n' + mat.map((m) => '• ' + matTxt(m)).join('\n') : ''
+        pt.length ? 'Piattaforme: ' + pt.map(piattTxt).join(' + ') : ''
       ].filter(Boolean).join('\n');
+      return [testa, ...gru, sciolto.length ? elencoMat(sciolto) : ''].filter(Boolean).join('\n\n');
     };
     // annotazioni in elenco puntato: una per riga (le righe vuote e i trattini/pallini già scritti si tolgono)
     const note = String(r.segnalazioni || '').split(/\n+/).map((x) => x.replace(/^\s*[-•*·]+\s*/, '').trim()).filter(Boolean);
@@ -224,8 +229,10 @@ window.GHO = (function () {
     const r = orig ? JSON.parse(JSON.stringify(orig)) : { id: uid(), data: oggi(), cliente: '', citta: '', clienteGhoId: '', sedeGhoId: '', materiali: [], segnalazioni: '',
       mattDa: '', mattA: '', pomDa: '', pomA: '', viaggio: 0, persone: [UT.attuale()?.id].filter(Boolean), km: '', mezzo: 'nostro', mezzoId: '', piattaforme: [] };
     const cl = (x) => JSON.parse(JSON.stringify(x));
-    r.giorni = cl(giorniDi(r)).map((g, i) => ({ ...g, persone: [...persG(r, g)], mezzi: cl(mezziG(r, g, i)), piattaforme: cl(piattG(r, g, i)), lavori: cl(lavoriG(r, g, i)), materiali: cl(matG(r, g, i)) }));
-    r.giorni.forEach((g) => { if (!g.lavori.length) g.lavori.push({ gru: '', descrizione: '' }); });
+    r.giorni = cl(giorniDi(r)).map((g, i) => ({ ...g, persone: [...persG(r, g)], mezzi: cl(mezziG(r, g, i)), piattaforme: cl(piattG(r, g, i)), lavori: cl(lavoriG(r, g, i)), materiali: cl(matSciolto(r, g, i)) }));
+    // il materiale va sotto la gru: quello vecchio del giorno passa alla prima gru
+    r.giorni.forEach((g) => { if (!g.lavori.length) g.lavori.push({ gru: '', descrizione: '' });
+      g.lavori.forEach((l) => (l.materiali = l.materiali || [])); g.lavori[0].materiali.push(...g.materiali); g.materiali = []; g.matGru = true; });
     const tutti = S.oreGho || [];
     const vociCli = GHOC.voci(S);
     const clientiNoti = [...new Set([...vociCli.map((v) => v.et), ...tutti.map((x) => x.cliente)].filter(Boolean))].sort();
@@ -254,15 +261,17 @@ window.GHO = (function () {
       <div class="gho-lav" data-j="${j}">
         <div class="gho-lav-h"><label class="gho-gru">N° gru<input data-l="gru" value="${esc(l.gru || '')}" autocomplete="off"></label>
           ${g.lavori.length > 1 ? `<button type="button" class="gho-x" data-rml="${j}" aria-label="Togli gru">×</button>` : ''}</div>
-        <textarea data-l="descrizione" rows="2" placeholder="LAVORI SVOLTI SU QUESTA GRU">${esc(l.descrizione || '')}</textarea></div>`;
-    const matHtml = (m, j) => `
-      <div class="gho-r gho-m ${m.nostro ? 'nostro' : ''}" data-j="${j}">
+        <textarea data-l="descrizione" rows="2" placeholder="LAVORI SVOLTI SU QUESTA GRU">${esc(l.descrizione || '')}</textarea>
+        <div class="gho-ml">${l.materiali.map(matHtml).join('')}</div>
+        <button type="button" class="btn ghost small" data-addm>+ Materiale su questa gru</button></div>`;
+    const matHtml = (m, k) => `
+      <div class="gho-r gho-m ${m.nostro ? 'nostro' : ''}" data-k="${k}">
         <div class="ap-scelte"><button type="button" data-mn="0" class="${m.nostro ? '' : 'on'}">Loro</button><button type="button" data-mn="1" class="${m.nostro ? 'on' : ''}">Nostro</button></div>
         <input data-k="qta" inputmode="decimal" class="gho-qta" value="${esc(m.qta ?? 1)}" aria-label="Quantità">
         <input data-k="codice" class="gho-cod" value="${esc(m.codice || '')}" placeholder="CODICE" aria-label="Codice">
         <input data-k="descrizione" class="grow" value="${esc(m.descrizione || '')}" placeholder="${m.nostro ? 'DESCRIZIONE (cerca in magazzino)' : 'DESCRIZIONE'}" aria-label="Descrizione">
         ${m.nostro && puoPrezzi() ? `<span class="gho-km"><input data-k="prezzo" inputmode="decimal" value="${esc(m.prezzo ?? '')}" placeholder="€" aria-label="Prezzo al pezzo"><b>€</b></span>` : ''}
-        <button type="button" class="gho-x" data-rmm="${j}" aria-label="Togli materiale">×</button></div>`;
+        <button type="button" class="gho-x" data-rmm aria-label="Togli materiale">×</button></div>`;
     const giornoHtml = (g, i) => `
       <div class="card gho-g" data-i="${i}">
         <div class="gho-gh"><b>${piu() ? `${i + 1}° giorno` : 'Giorno'}</b><input type="date" data-g="data" value="${esc(g.data || '')}" aria-label="Data">
@@ -283,9 +292,6 @@ window.GHO = (function () {
         <h3 class="gho-sub">Gru e lavori svolti</h3>
         <div class="gho-ll">${g.lavori.map((l, j) => lavoroHtml(l, j, g)).join('')}</div>
         <button type="button" class="btn ghost small" data-addl>+ Gru</button>
-        <h3 class="gho-sub">Materiale</h3>
-        <div class="gho-ml">${g.materiali.map(matHtml).join('')}</div>
-        <button type="button" class="btn ghost small" data-addm>+ Materiale</button>
         <p class="gho-calc" data-goc></p>
       </div>`;
 
@@ -334,8 +340,8 @@ window.GHO = (function () {
         g.persone = [...b.querySelectorAll('.gho-pers .chip-t.on')].map((x) => x.dataset.p);
         b.querySelectorAll('.gho-mz').forEach((x, j) => { const m = g.mezzi[j]; m.km = (x.querySelector('[data-z="km"]').value || '').trim(); m.mezzoId = nostro(m) ? (x.querySelector('[data-z="mezzoId"]')?.value || '') : ''; });
         b.querySelectorAll('.gho-p').forEach((x, j) => { const p = g.piattaforme[j]; x.querySelectorAll('[data-k]').forEach((y) => (p[y.dataset.k] = y.value.trim())); });
-        b.querySelectorAll('.gho-lav').forEach((x, j) => { const l = g.lavori[j]; x.querySelectorAll('[data-l]').forEach((y) => (l[y.dataset.l] = y.value.trim())); });
-        b.querySelectorAll('.gho-m').forEach((x, j) => { const m = g.materiali[j]; x.querySelectorAll('[data-k]').forEach((y) => (m[y.dataset.k] = y.value.trim())); });
+        b.querySelectorAll('.gho-lav').forEach((x, j) => { const l = g.lavori[j]; x.querySelectorAll('[data-l]').forEach((y) => (l[y.dataset.l] = y.value.trim()));
+          x.querySelectorAll('.gho-m').forEach((z, k) => { const m = l.materiali[k]; z.querySelectorAll('input[data-k]').forEach((y) => (m[y.dataset.k] = y.value.trim())); }); });
       });
     }
     // viaggio e km della sede: solo dove sono ancora vuoti (quello scritto a mano non si tocca)
@@ -395,35 +401,36 @@ window.GHO = (function () {
       azione('[data-co]', (b) => { const h = Math.round(lavoroG(gg(b)) / 60 * 100) / 100;
         if (!h) return UI.toast('Prima scrivi gli orari di questo giorno');
         gg(b).piattaforme[jj(b, '.gho-p')].ore = String(h).replace('.', ','); UI.toast(`Messe ${String(h).replace('.', ',')} h`, 'ok'); });
-      azione('[data-addl]', (b) => gg(b).lavori.push({ gru: '', descrizione: '' }));
+      azione('[data-addl]', (b) => gg(b).lavori.push({ gru: '', descrizione: '', materiali: [] }));
       azione('[data-rml]', (b) => gg(b).lavori.splice(jj(b, '.gho-lav'), 1));
-      azione('[data-addm]', (b) => gg(b).materiali.push({ codice: '', descrizione: '', qta: 1, nostro: false }));
-      azione('[data-rmm]', (b) => gg(b).materiali.splice(jj(b, '.gho-m'), 1));
-      azione('.gho-m [data-mn]', (b) => (gg(b).materiali[jj(b, '.gho-m')].nostro = b.dataset.mn === '1'));
+      const lav = (b) => gg(b).lavori[jj(b, '.gho-lav')], kk = (b) => +b.closest('.gho-m').dataset.k;
+      azione('[data-addm]', (b) => lav(b).materiali.push({ codice: '', descrizione: '', qta: 1, nostro: false }));
+      azione('[data-rmm]', (b) => lav(b).materiali.splice(kk(b), 1));
+      azione('.gho-m [data-mn]', (b) => (lav(b).materiali[kk(b)].nostro = b.dataset.mn === '1'));
       // materiale messo da noi: scrivendo la descrizione (o il codice) compaiono gli articoli del magazzino
       F.querySelectorAll('.gho-m.nostro').forEach((b) => {
-        const i = gi(b), j = +b.dataset.j;
+        const i = gi(b), j = jj(b, '.gho-lav'), k = kk(b), matDi = () => r.giorni[i].lavori[j]?.materiali[k];
         const scegli = (a) => {
-          leggi(); const m = r.giorni[i].materiali[j];
+          leggi(); const m = matDi();
           const gho = S.clienti.find((c) => /\bGHO\b/i.test(CLI.nome(c)));
           const p = MAG.prezzoCliente(S, a, gho);
           Object.assign(m, { articoloId: a.id, codice: a.codCostruttore || a.codice, descrizione: a.descrizione, prezzo: p != null ? String(Math.round(p * 100) / 100).replace('.', ',') : m.prezzo });
           disegna();
         };
-        MAG.collegaRicerca(b.querySelector('[data-k="descrizione"]'), scegli, { soloSe: () => !r.giorni[i].materiali[j]?.articoloId });
-        MAG.collegaRicerca(b.querySelector('[data-k="codice"]'), scegli, { soloSe: () => !r.giorni[i].materiali[j]?.articoloId });
+        MAG.collegaRicerca(b.querySelector('input[data-k="descrizione"]'), scegli, { soloSe: () => !matDi()?.articoloId });
+        MAG.collegaRicerca(b.querySelector('input[data-k="codice"]'), scegli, { soloSe: () => !matDi()?.articoloId });
       });
       // nuovo giorno: il giorno dopo l'ultimo, stessi orari, persone e mezzi; gru, piattaforme e materiale da capo; viaggio e km della sede
       F.querySelector('#gAddG').onclick = () => { leggi(); const u = r.giorni[r.giorni.length - 1] || {};
         const d = u.data ? new Date(u.data + 'T12:00') : new Date(); d.setDate(d.getDate() + 1);
         const g = { data: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
           mattDa: u.mattDa || '', mattA: u.mattA || '', pomDa: u.pomDa || '', pomA: u.pomA || '', viaggio: 0, persone: [...(u.persone || [])],
-          mezzi: (u.mezzi || []).map((m) => ({ mezzo: m.mezzo, mezzoId: m.mezzoId || '', km: '' })), piattaforme: [], lavori: [{ gru: '', descrizione: '' }], materiali: [] };
+          mezzi: (u.mezzi || []).map((m) => ({ mezzo: m.mezzo, mezzoId: m.mezzoId || '', km: '' })), piattaforme: [], lavori: [{ gru: '', descrizione: '', materiali: [] }], materiali: [], matGru: true };
         mettiViaggio(g); r.giorni.push(g);
         disegna();
         const tutti = f().querySelectorAll('.gho-g'); tutti[tutti.length - 1].scrollIntoView({ block: 'start', behavior: 'smooth' }); };
       F.querySelectorAll('[data-rmg]').forEach((b) => (b.onclick = () => { leggi(); const k = +b.dataset.rmg, g = r.giorni[k];
-        const pieno = g.lavori.some((l) => l.descrizione) || g.materiali.some((m) => m.codice || m.descrizione);
+        const pieno = g.lavori.some((l) => l.descrizione || l.materiali.some((m) => m.codice || m.descrizione));
         if (pieno && !UI.conferma(`Togliere il ${k + 1}° giorno con tutto quello che c'è dentro (gru, lavori, materiale)?`)) return;
         r.giorni.splice(k, 1); disegna(); }));
       const salva = async (wa) => {
@@ -439,8 +446,9 @@ window.GHO = (function () {
         r.giorni.forEach((g, i) => {
           g.mezzi = g.mezzi.filter((m) => num(m.km) || m.mezzoId || !nostro(m) || (i === 0 && g.mezzi.length === 1));
           g.piattaforme = g.piattaforme.filter((p) => p.tipo || num(p.ore)).map((p) => ({ ...p, tipo: up(p.tipo) }));
-          g.lavori = g.lavori.filter((l) => l.gru || l.descrizione).map((l) => ({ gru: up(l.gru), descrizione: up(l.descrizione) }));
-          g.materiali = g.materiali.filter((m) => m.codice || m.descrizione).map((m) => ({ ...m, codice: up(m.codice), descrizione: up(m.descrizione), prezzo: m.nostro ? m.prezzo : undefined }));
+          const pulisci = (ms) => ms.filter((m) => m.codice || m.descrizione).map((m) => ({ ...m, codice: up(m.codice), descrizione: up(m.descrizione), prezzo: m.nostro ? m.prezzo : undefined }));
+          g.lavori = g.lavori.map((l) => ({ gru: up(l.gru), descrizione: up(l.descrizione), materiali: pulisci(l.materiali) })).filter((l) => l.gru || l.descrizione || l.materiali.length);
+          g.materiali = []; g.matGru = true;
         });
         // campi «riassunto» (primo giorno, totali, tutto insieme) usati da elenco, magazzino, stampa e versioni vecchie
         const g0 = r.giorni[0];

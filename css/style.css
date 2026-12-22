@@ -2326,3 +2326,5 @@ textarea.sg-dim { resize: none; overflow: hidden; min-height: 0; line-height: 1.
 .gho-gru { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
 .gho-gru input { margin: 0; width: 90px; }
 @media (max-width: 520px) { .gho-p [data-k="tipo"] { flex: 1 1 calc(100% - 60px); } .gho-p .gho-km { flex: 1 1 90px; } }
+.gho-lav .gho-ml { margin-top: 6px; }
+.gho-lav > .btn.small { margin-top: 6px; }
