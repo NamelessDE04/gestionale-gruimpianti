@@ -112,7 +112,23 @@ window.MAG = (function () {
   }
   const puoModificare = () => UT.puo('mag.modifica') && !UT.solaLettura();
 
+  // codici GI senza buchi: gli articoli mai usati si rinumerano 1, 2, 3…; quelli già usati in un documento
+  // (o eliminati ma presenti in un documento) tengono il loro numero, così i documenti già fatti non cambiano
+  let rinumerando = false;
+  async function rinumera(S) {
+    if (rinumerando || !puoModificare()) return 0;
+    const U = usi(S), tutti = articoli(S);
+    const fissi = new Set(tutti.filter((a) => a.eliminato || U[a.id]).map((a) => +a.n || 0));
+    const mobili = tutti.filter((a) => !a.eliminato && !U[a.id]).sort((a, b) => (+a.n || 0) - (+b.n || 0));
+    const cambi = []; let k = 1;
+    mobili.forEach((a) => { while (fissi.has(k)) k++; if (+a.n !== k) cambi.push({ ...a, n: k, codice: codice(k) }); k++; });
+    if (!cambi.length) return 0;
+    rinumerando = true;
+    try { for (const d of cambi) await UI.salva('articoli', d); } finally { rinumerando = false; }
+    return cambi.length;
+  }
   function lista(el, S) {
+    rinumera(S).then((n) => n && UI.toast(`Codici GI riordinati (${n})`, 'ok'));
     const U = usi(S), riord = daRiordinare(S);
     const elenco = cerca(S, filtro.q);
     el.innerHTML = `
@@ -177,7 +193,7 @@ window.MAG = (function () {
       const usato = (U[a.id]?.doc || []).length;
       if (!UI.conferma(`Eliminare l'articolo ${a.codice + ast(a)} · ${a.descrizione}?` + (usato ? `\n\nÈ già usato in ${usato} ${usato === 1 ? 'documento' : 'documenti'}: lì resta com'è, sparisce solo dal magazzino.` : ''))) return;
       if (usato) await UI.salva('articoli', { ...a, eliminato: true, eliminatoIl: new Date().toISOString() });
-      else await Backend.remove('articoli', a.id);
+      else { await Backend.remove('articoli', a.id); S.articoli = articoli(S).filter((x) => x.id !== a.id); }
       UT.registra('eliminazione', `Articolo magazzino ${a.codice} ${a.descrizione}`);
       UI.toast('Articolo eliminato', 'ok'); location.hash = '#/magazzino';
     });
@@ -226,7 +242,7 @@ window.MAG = (function () {
         if (pr) Object.assign(doc, calcolaPrezzi(S, doc, v, nuovo ? { magg: null } : { prezzoNostro: numO(a.prezzoNostro), magg: numO(a.magg), prezzoCliente: prezzoCliente(S, a) }));
         await UI.salva('articoli', doc);
         UI.toast(nuovo ? `Articolo ${doc.codice} creato` : 'Articolo salvato', 'ok');
-        if (nuovo && /^#\/magazzino\/?$/.test(location.hash)) location.hash = '#/magazzino/a/' + doc.id;
+        if (nuovo && /^#\/magazzino\/a\//.test(location.hash)) location.hash = '#/magazzino';   // dopo un articolo nuovo si torna all'elenco
       }
     });
   }
