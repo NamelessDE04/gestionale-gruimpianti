@@ -74,7 +74,7 @@ window.MAG = (function () {
   // componente di recupero = asterisco dopo il codice (la parola «recupero» non compare mai sulle stampe)
   const ast = (a) => (a.recupero ? ' *' : '');
   const codVis = (a) => (a.codCostruttore || a.codice || '—') + ast(a);
-  const testoArt = (a) => [a.codice, a.codCostruttore, a.descrizione, a.ubicazione].join(' ').toLowerCase();
+  const testoArt = (a) => [a.codice, a.codCostruttore, a.descrizione, a.ubicazione, a.note].join(' ').toLowerCase();
   const cerca = (S, t) => {
     const parole = String(t || '').toLowerCase().split(/\s+/).filter(Boolean);
     return articoli(S).filter((a) => !a.eliminato && parole.every((p) => testoArt(a).includes(p)))
@@ -173,7 +173,7 @@ window.MAG = (function () {
     const g = giacenza(S, a, U), basso = sottoScorta(S, a, U);
     // nell'elenco solo codice costruttore, descrizione e pezzi a magazzino: il resto si vede aprendo l'articolo
     return `<a class="riga mag-riga ${basso ? 'basso' : ''}" href="#/magazzino/a/${a.id}">
-      <div class="riga-main"><b class="mag-cc">${esc(codVis(a))}</b><span class="mag-desc">${esc(a.descrizione)}</span></div>
+      <div class="riga-main"><b class="mag-cc">${esc(codVis(a))}</b><span class="mag-desc">${esc(a.descrizione)}</span>${a.note ? `<small class="mag-note">📝 ${esc(a.note)}</small>` : ''}</div>
       <div class="mag-qta ${basso ? 'txt-ko' : ''}"><b>${q(g)}</b><small>a mag.</small></div>›</a>`;
   }
   function collegaFiltri(el) {
@@ -201,6 +201,7 @@ window.MAG = (function () {
             ${campo('Tipo', a.recupero ? '* Di recupero' : 'Nuovo')}
             ${campo('Descrizione', esc(a.descrizione))}
             ${campo('Ubicazione', esc(a.ubicazione))}
+            ${a.note ? `<div class="campo campo-largo"><span>Note</span><b class="mag-note-s">${esc(a.note)}</b></div>` : ''}
             ${campo('Quantità a magazzino', `<span class="${sottoScorta(S, a, U) ? 'txt-ko' : ''}">${q(g)}</span>`) + campo('Quantità minima', numO(a.qtaMin) != null ? q(num(a.qtaMin)) : '')}
             ${pr ? campo('Prezzo nostro', euro(numO(a.prezzoNostro))) + campo('Maggiorazione', maggDi(S, a) != null ? due(maggDi(S, a)) + ' %' + (numO(a.magg) == null ? ' <small class="muted">(normale)</small>' : '') : '') + campo('Prezzo cliente', euro(prezzoCliente(S, a))) : ''}
           </div>
@@ -253,13 +254,14 @@ window.MAG = (function () {
         { k: 'ubicazione', label: 'Ubicazione', mezza: true, maiuscolo: true, placeholder: 'es. SCAFFALE 3 · CASSETTO B' },
         { k: 'qta', label: nuovo ? 'Quantità a magazzino ora' : 'Quantità a magazzino', num: true, mezza: true },
         { k: 'qtaMin', label: 'Quantità minima (per riordinare)', num: true, mezza: true },
+        { k: 'note', label: 'Note', tipo: 'textarea', maiuscolo: true, placeholder: 'es. compatibile anche con…, ordinare da…' },
         { k: 'recupero', label: 'Componente di recupero (sull\'elenco compare solo un * dopo il codice)', tipo: 'sino' },
         ...(pr ? [{ k: 'prezzoNostro', label: 'Prezzo nostro €', num: true, mezza: true }, { k: 'magg', label: 'Maggiorazione %', num: true, mezza: true, placeholder: maggNormale(S) != null ? due(maggNormale(S)) + ' (normale)' : '' }, { k: 'prezzoCliente', label: 'Prezzo cliente €', num: true, mezza: true }] : [])
       ],
       onSalva: async (v) => {
         const doc = nuovo ? { id: uid(), n: prossimoN(S), creato: new Date().toISOString(), carichi: [], base: 0 } : { ...a };
         if (nuovo) doc.codice = codice(doc.n);
-        Object.assign(doc, { descrizione: v.descrizione, codCostruttore: v.codCostruttore, ubicazione: v.ubicazione, qtaMin: numO(v.qtaMin), recupero: !!v.recupero }); delete doc.scorta;
+        Object.assign(doc, { descrizione: v.descrizione, codCostruttore: v.codCostruttore, ubicazione: v.ubicazione, qtaMin: numO(v.qtaMin), recupero: !!v.recupero, note: String(v.note || '').trim().toUpperCase() }); delete doc.scorta;
         const qx = numO(v.qta);
         if (qx != null) doc.base = num(doc.base) + qx - (nuovo ? 0 : giacenza(S, a, U));
         if (pr) Object.assign(doc, calcolaPrezzi(S, doc, v, nuovo ? { magg: null } : { prezzoNostro: numO(a.prezzoNostro), magg: numO(a.magg), prezzoCliente: prezzoCliente(S, a) }));
@@ -338,7 +340,7 @@ window.MAG = (function () {
         ${barraOrdine()}
         <div class="lis-righe">${elenco.map((a) => `
           <div class="lis-r inv-r ${sottoScorta(S, a, U) ? 'basso' : ''}" data-a="${a.id}">
-            <a class="lis-desc" href="#/magazzino/a/${a.id}"><b>${esc(a.codice + ast(a))}</b>${a.codCostruttore ? ` <small>${esc(a.codCostruttore)}</small>` : ''}<span>${esc(a.descrizione)}</span>${a.ubicazione ? `<small>📍 ${esc(a.ubicazione)}</small>` : ''}</a>
+            <a class="lis-desc" href="#/magazzino/a/${a.id}"><b>${esc(a.codice + ast(a))}</b>${a.codCostruttore ? ` <small>${esc(a.codCostruttore)}</small>` : ''}<span>${esc(a.descrizione)}</span>${a.ubicazione ? `<small>📍 ${esc(a.ubicazione)}</small>` : ''}${a.note ? `<small class="mag-note">📝 ${esc(a.note)}</small>` : ''}</a>
             <label>Quantità<input id="iq-${a.id}" data-i="qta" inputmode="decimal" value="${esc(q(giacenza(S, a, U)))}" ${mod ? '' : 'disabled'}></label>
             <label>Minima<input id="im-${a.id}" data-i="min" inputmode="decimal" value="${esc(numO(a.qtaMin) != null ? q(num(a.qtaMin)) : '')}" ${mod ? '' : 'disabled'}></label>
           </div>`).join('') || `<p class="nessuno">${articoli(S).length ? 'Nessun articolo trovato.' : 'Ancora nessun articolo.'}</p>`}</div>

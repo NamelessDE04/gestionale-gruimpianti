@@ -2352,3 +2352,6 @@ textarea.sg-dim { resize: none; overflow: hidden; min-height: 0; line-height: 1.
 @media (max-width: 520px) { .mag-ord { flex: 1 1 100%; } }
 .mag-dir { flex: 0 0 auto; min-height: 44px; padding: 0 12px; white-space: nowrap; }
 @media (max-width: 520px) { .mag-barra .mag-ord { flex: 1 1 150px; } }
+.mag-note { display: block; font-size: 12px; font-weight: 400; color: #6b7686; margin-top: 3px; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.griglia-campi .campo-largo { grid-column: 1 / -1; }
+.mag-note-s { white-space: pre-wrap; font-weight: 500; overflow-wrap: anywhere; }
