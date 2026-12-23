@@ -2344,3 +2344,4 @@ textarea.sg-dim { resize: none; overflow: hidden; min-height: 0; line-height: 1.
 .ms-tab tbody tr:nth-child(even) td { background: #f3f3f3; }
 .ms-piede { position: absolute; left: 10mm; right: 10mm; bottom: 6mm; font-size: 7pt; color: #444; text-align: center; border-top: .2mm solid #999; padding-top: 1.5mm; }
 .ms-foglio, .ms-foglio * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.mag-az { display: flex; gap: 6px; flex-wrap: wrap; }

@@ -155,7 +155,7 @@ window.MAG = (function () {
     el.innerHTML = `
       <section class="cli mag">
         <div class="card">
-          <div class="card-head"><h2>${esc(a.codice + ast(a))} · ${esc(a.descrizione)}</h2>${puoModificare() ? '<button class="btn ghost small" id="btnMod">✏️ Modifica</button>' : ''}</div>
+          <div class="card-head"><h2>${esc(a.codice + ast(a))} · ${esc(a.descrizione)}</h2><span class="mag-az">${puoModificare() ? '<button class="btn ghost small" id="btnMod">✏️ Modifica</button>' : ''}${UT.puo('mag.elimina') && !UT.solaLettura() ? '<button class="btn ghost small danger" id="btnElim">🗑 Elimina</button>' : ''}</span></div>
           <div class="griglia-campi">
             ${campo('Codice nostro', esc(a.codice))}
             ${campo('Codice costruttore', esc(a.codCostruttore))}
@@ -171,6 +171,16 @@ window.MAG = (function () {
           <div class="mag-mov">${mov.map((m) => `<${m.href ? `a href="${m.href}"` : 'div'} class="mag-mov-r"><span class="muted small">${m.data ? fmt(m.data) : ''}</span><span class="grow">${esc(m.t)}</span><b class="${m.qta < 0 ? 'txt-ko' : 'txt-ok'}">${m.qta > 0 ? '+' : ''}${q(m.qta)}</b>${m.id && puoModificare() ? `<button type="button" class="link txt-ko" data-togli="${m.id}" aria-label="Togli carico">✕</button>` : ''}</${m.href ? 'a' : 'div'}>`).join('') || '<p class="muted small">Nessun movimento.</p>'}</div></div>`}
       </section>`;
     el.querySelector('#btnMod')?.addEventListener('click', () => modale(S, a));
+    // elimina: se non è mai stato usato sparisce del tutto; se è già in qualche documento lo nascondo soltanto
+    // (i rapportini, DDT e interventi già fatti continuano a mostrarlo uguale)
+    el.querySelector('#btnElim')?.addEventListener('click', async () => {
+      const usato = (U[a.id]?.doc || []).length;
+      if (!UI.conferma(`Eliminare l'articolo ${a.codice + ast(a)} · ${a.descrizione}?` + (usato ? `\n\nÈ già usato in ${usato} ${usato === 1 ? 'documento' : 'documenti'}: lì resta com'è, sparisce solo dal magazzino.` : ''))) return;
+      if (usato) await UI.salva('articoli', { ...a, eliminato: true, eliminatoIl: new Date().toISOString() });
+      else await Backend.remove('articoli', a.id);
+      UT.registra('eliminazione', `Articolo magazzino ${a.codice} ${a.descrizione}`);
+      UI.toast('Articolo eliminato', 'ok'); location.hash = '#/magazzino';
+    });
     el.querySelector('#btnCarico')?.addEventListener('click', () => UI.modal({
       titolo: '+ Carico · ' + a.codice, infoTxt: 'Scrivi quanti pezzi sono arrivati: si aggiungono alla quantità a magazzino.',
       campi: [{ k: 'qta', label: 'Quantità arrivata', num: true, req: true, mezza: true }, { k: 'data', label: 'Data', tipo: 'date', mezza: true }, { k: 'nota', label: 'Nota', placeholder: 'es. fornitore, DDT fornitore…' }],
