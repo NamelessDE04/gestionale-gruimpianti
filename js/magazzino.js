@@ -71,6 +71,9 @@ window.MAG = (function () {
   }
   const badge = (S) => { const n = daRiordinare(S).length; return n ? `${n} ${n === 1 ? 'articolo' : 'articoli'} da riordinare` : ''; };
 
+  // componente di recupero = asterisco dopo il codice (la parola «recupero» non compare mai sulle stampe)
+  const ast = (a) => (a.recupero ? ' *' : '');
+  const codVis = (a) => (a.codCostruttore || a.codice || '—') + ast(a);
   const testoArt = (a) => [a.codice, a.codCostruttore, a.descrizione, a.ubicazione].join(' ').toLowerCase();
   const cerca = (S, t) => {
     const parole = String(t || '').toLowerCase().split(/\s+/).filter(Boolean);
@@ -91,7 +94,7 @@ window.MAG = (function () {
       if (t.length < 2 || (soloSe && !soloSe())) { box.hidden = true; return; }
       const U = usi(S);
       lista = cerca(S, t).slice(0, 8);
-      box.innerHTML = lista.length ? lista.map((a, i) => `<button type="button" data-i="${i}"><b>${esc(a.codice)}</b>${a.codCostruttore ? ` <small>${esc(a.codCostruttore)}</small>` : ''}<span>${esc(a.descrizione)}</span><em class="${giacenza(S, a, U) <= 0 ? 'txt-ko' : ''}">${q(giacenza(S, a, U))} a mag.</em></button>`).join('') : '';
+      box.innerHTML = lista.length ? lista.map((a, i) => `<button type="button" data-i="${i}"><b>${esc(a.codice + ast(a))}</b>${a.codCostruttore ? ` <small>${esc(a.codCostruttore)}</small>` : ''}<span>${esc(a.descrizione)}</span><em class="${giacenza(S, a, U) <= 0 ? 'txt-ko' : ''}">${q(giacenza(S, a, U))} a mag.</em></button>`).join('') : '';
       box.hidden = !lista.length;
       box.querySelectorAll('[data-i]').forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); box.hidden = true; scegli(lista[+b.dataset.i]); }));
     };
@@ -115,7 +118,8 @@ window.MAG = (function () {
     el.innerHTML = `
       <section class="cli mag">
         ${tabs('mag')}
-        <div class="sez-head"><h1>Magazzino ricambi ${info('Tutti gli articoli con la quantità che c\'è a magazzino. La quantità scende da sola quando il materiale si usa in un rapportino, in un intervento GHO o in un DDT. Quando arriva merce tocca l\'articolo e poi «+ Carico». Se la quantità scende sotto la minima, l\'articolo va in «Da riordinare» e compare un avviso in home. Per sistemare le quantità dopo un conteggio usa «Inventario».')}</h1>
+        <div class="sez-head"><h1>Magazzino ricambi ${info('Tutti gli articoli con la quantità che c\'è a magazzino. La quantità scende da sola quando il materiale si usa in un rapportino, in un intervento GHO o in un DDT. Quando arriva merce tocca l\'articolo e poi «+ Carico». Se la quantità scende sotto la minima, l\'articolo va in «Da riordinare» e compare un avviso in home. Per sistemare le quantità dopo un conteggio usa «Inventario». L\'asterisco * dopo il codice indica un componente di recupero. Con «🖨️ Stampa elenco» stampi o salvi in PDF tutto, solo i nuovi o solo quelli con *.')}</h1>
+          <a class="btn ghost" href="#/magazzino/stampa">🖨️ Stampa elenco</a>
           ${puoModificare() ? '<button class="btn fab" id="btnNuovo"><span class="fab-piu">+</span><span class="fab-txt"> Nuovo articolo</span></button>' : ''}</div>
         ${riord.length ? `<details class="card mag-riord" ${riord.length <= 6 ? 'open' : ''}><summary><b>⚠️ Da riordinare (${riord.length})</b></summary>
           <div class="elenco">${riord.map((a) => riga(S, a, U)).join('')}</div></details>` : ''}
@@ -130,7 +134,7 @@ window.MAG = (function () {
     const g = giacenza(S, a, U), basso = sottoScorta(S, a, U);
     // nell'elenco solo codice costruttore, descrizione e pezzi a magazzino: il resto si vede aprendo l'articolo
     return `<a class="riga mag-riga ${basso ? 'basso' : ''}" href="#/magazzino/a/${a.id}">
-      <div class="riga-main"><b class="mag-cc">${esc(a.codCostruttore || a.codice || '—')}</b><span class="mag-desc">${esc(a.descrizione)}</span></div>
+      <div class="riga-main"><b class="mag-cc">${esc(codVis(a))}</b><span class="mag-desc">${esc(a.descrizione)}</span></div>
       <div class="mag-qta ${basso ? 'txt-ko' : ''}"><b>${q(g)}</b><small>a mag.</small></div>›</a>`;
   }
   function collegaFiltri(el) {
@@ -151,10 +155,11 @@ window.MAG = (function () {
     el.innerHTML = `
       <section class="cli mag">
         <div class="card">
-          <div class="card-head"><h2>${esc(a.codice)} · ${esc(a.descrizione)}</h2>${puoModificare() ? '<button class="btn ghost small" id="btnMod">✏️ Modifica</button>' : ''}</div>
+          <div class="card-head"><h2>${esc(a.codice + ast(a))} · ${esc(a.descrizione)}</h2>${puoModificare() ? '<button class="btn ghost small" id="btnMod">✏️ Modifica</button>' : ''}</div>
           <div class="griglia-campi">
             ${campo('Codice nostro', esc(a.codice))}
             ${campo('Codice costruttore', esc(a.codCostruttore))}
+            ${campo('Tipo', a.recupero ? '* Di recupero' : 'Nuovo')}
             ${campo('Descrizione', esc(a.descrizione))}
             ${campo('Ubicazione', esc(a.ubicazione))}
             ${campo('Quantità a magazzino', `<span class="${sottoScorta(S, a, U) ? 'txt-ko' : ''}">${q(g)}</span>`) + campo('Quantità minima', numO(a.qtaMin) != null ? q(num(a.qtaMin)) : '')}
@@ -199,12 +204,13 @@ window.MAG = (function () {
         { k: 'ubicazione', label: 'Ubicazione', mezza: true, maiuscolo: true, placeholder: 'es. SCAFFALE 3 · CASSETTO B' },
         { k: 'qta', label: nuovo ? 'Quantità a magazzino ora' : 'Quantità a magazzino', num: true, mezza: true },
         { k: 'qtaMin', label: 'Quantità minima (per riordinare)', num: true, mezza: true },
+        { k: 'recupero', label: 'Componente di recupero (sull\'elenco compare solo un * dopo il codice)', tipo: 'sino' },
         ...(pr ? [{ k: 'prezzoNostro', label: 'Prezzo nostro €', num: true, mezza: true }, { k: 'magg', label: 'Maggiorazione %', num: true, mezza: true, placeholder: maggNormale(S) != null ? due(maggNormale(S)) + ' (normale)' : '' }, { k: 'prezzoCliente', label: 'Prezzo cliente €', num: true, mezza: true }] : [])
       ],
       onSalva: async (v) => {
         const doc = nuovo ? { id: uid(), n: prossimoN(S), creato: new Date().toISOString(), carichi: [], base: 0 } : { ...a };
         if (nuovo) doc.codice = codice(doc.n);
-        Object.assign(doc, { descrizione: v.descrizione, codCostruttore: v.codCostruttore, ubicazione: v.ubicazione, qtaMin: numO(v.qtaMin) }); delete doc.scorta;
+        Object.assign(doc, { descrizione: v.descrizione, codCostruttore: v.codCostruttore, ubicazione: v.ubicazione, qtaMin: numO(v.qtaMin), recupero: !!v.recupero }); delete doc.scorta;
         const qx = numO(v.qta);
         if (qx != null) doc.base = num(doc.base) + qx - (nuovo ? 0 : giacenza(S, a, U));
         if (pr) Object.assign(doc, calcolaPrezzi(S, doc, v, nuovo ? { magg: null } : { prezzoNostro: numO(a.prezzoNostro), magg: numO(a.magg), prezzoCliente: prezzoCliente(S, a) }));
@@ -243,7 +249,7 @@ window.MAG = (function () {
         <div class="barra-cerca"><input type="search" class="cerca" data-f="q" placeholder="Cerca codice, descrizione…" value="${esc(filtro.q)}"></div>
         <div class="lis-righe">${elenco.map((a) => `
           <div class="lis-r" data-a="${a.id}">
-            <a class="lis-desc" href="#/magazzino/a/${a.id}"><b>${esc(a.codice)}</b>${a.codCostruttore ? ` <small>${esc(a.codCostruttore)}</small>` : ''}<span>${esc(a.descrizione)}</span></a>
+            <a class="lis-desc" href="#/magazzino/a/${a.id}"><b>${esc(a.codice + ast(a))}</b>${a.codCostruttore ? ` <small>${esc(a.codCostruttore)}</small>` : ''}<span>${esc(a.descrizione)}</span></a>
             <label>Nostro €<input id="ln-${a.id}" data-p="prezzoNostro" inputmode="decimal" value="${esc(due(numO(a.prezzoNostro)))}" ${mod ? '' : 'disabled'}></label>
             <label>Magg. %<input id="lm-${a.id}" data-p="magg" inputmode="decimal" value="${esc(due(numO(a.magg)))}" placeholder="${esc(due(maggNormale(S)))}" ${mod ? '' : 'disabled'}></label>
             <label>Cliente €<input id="lc-${a.id}" data-p="prezzoCliente" inputmode="decimal" value="${esc(due(prezzoCliente(S, a)))}" ${mod ? '' : 'disabled'}></label>
@@ -283,7 +289,7 @@ window.MAG = (function () {
         <div class="barra-cerca"><input type="search" class="cerca" data-f="q" placeholder="Cerca codice, descrizione, posto…" value="${esc(filtro.q)}"></div>
         <div class="lis-righe">${elenco.map((a) => `
           <div class="lis-r inv-r ${sottoScorta(S, a, U) ? 'basso' : ''}" data-a="${a.id}">
-            <a class="lis-desc" href="#/magazzino/a/${a.id}"><b>${esc(a.codice)}</b>${a.codCostruttore ? ` <small>${esc(a.codCostruttore)}</small>` : ''}<span>${esc(a.descrizione)}</span>${a.ubicazione ? `<small>📍 ${esc(a.ubicazione)}</small>` : ''}</a>
+            <a class="lis-desc" href="#/magazzino/a/${a.id}"><b>${esc(a.codice + ast(a))}</b>${a.codCostruttore ? ` <small>${esc(a.codCostruttore)}</small>` : ''}<span>${esc(a.descrizione)}</span>${a.ubicazione ? `<small>📍 ${esc(a.ubicazione)}</small>` : ''}</a>
             <label>Quantità<input id="iq-${a.id}" data-i="qta" inputmode="decimal" value="${esc(q(giacenza(S, a, U)))}" ${mod ? '' : 'disabled'}></label>
             <label>Minima<input id="im-${a.id}" data-i="min" inputmode="decimal" value="${esc(numO(a.qtaMin) != null ? q(num(a.qtaMin)) : '')}" ${mod ? '' : 'disabled'}></label>
           </div>`).join('') || `<p class="nessuno">${articoli(S).length ? 'Nessun articolo trovato.' : 'Ancora nessun articolo.'}</p>`}</div>
@@ -302,12 +308,65 @@ window.MAG = (function () {
     return { titolo: 'Inventario', indietro: '#/magazzino', live: false };
   }
 
+  // ---------- STAMPA ELENCO (A4 verticale): tutto, solo nuovi o solo quelli con * ----------
+  let quali = 'tutti', ordine = 'desc';
+  const QUALI = [['tutti', 'Tutto'], ['nuovi', 'Solo nuovi (senza *)'], ['rec', 'Solo con *']];
+  const ORDINI = [['desc', 'Descrizione'], ['cod', 'Codice'], ['ubic', 'Ubicazione']];
+  const daStampare = (S) => articoli(S).filter((a) => !a.eliminato && (quali === 'tutti' || (quali === 'rec') === !!a.recupero))
+    .sort((x, y) => { const k = (a) => ordine === 'cod' ? codVis(a) : ordine === 'ubic' ? (a.ubicazione || '~') + ' ' + a.descrizione : a.descrizione || '';
+      return String(k(x)).localeCompare(String(k(y)), 'it', { numeric: true }); });
+  const RIGHE_PAG = 38;
+  function fogliElenco(S) {
+    const U = usi(S), lista = daStampare(S), oggiTxt = new Date().toLocaleDateString('it-IT');
+    // righe per pagina: le descrizioni lunghe vanno a capo e contano doppio (mai una riga che esce dal foglio)
+    const peso = (a) => Math.max(1, Math.ceil(String(a.descrizione || '').length / 52), Math.ceil(String(a.ubicazione || '').length / 17), Math.ceil(String(a.codCostruttore || '').length / 16));
+    const pag = [[]]; let usato = 0;
+    lista.forEach((a) => { const w = peso(a); if (usato + w > RIGHE_PAG && pag[pag.length - 1].length) { pag.push([]); usato = 0; } pag[pag.length - 1].push(a); usato += w; });
+    return `<div class="fogli-pv ms-fogli">${pag.map((p, k) => `<div class="foglio-p ms-foglio">
+      <div class="ms-testa"><img src="img/logo-grande.png" alt=""><div class="grow"><h2>ELENCO MAGAZZINO RICAMBI</h2><p>${lista.length} ${lista.length === 1 ? 'articolo' : 'articoli'} · ${oggiTxt}</p></div><span>Pag. ${k + 1}/${pag.length}</span></div>
+      <table class="ms-tab"><thead><tr><th style="width:18mm">CODICE</th><th style="width:36mm">COD. COSTRUTTORE</th><th>DESCRIZIONE</th><th style="width:34mm">UBICAZIONE</th><th style="width:15mm">Q.TÀ</th></tr></thead>
+      <tbody>${p.map((a) => `<tr><td>${esc(a.codice || '')}</td><td><b>${esc((a.codCostruttore || '') + (a.codCostruttore ? ast(a) : ''))}</b></td><td>${esc(a.descrizione || '')}${a.codCostruttore ? '' : `<b>${ast(a)}</b>`}</td><td>${esc(a.ubicazione || '')}</td><td class="c"><b>${q(giacenza(S, a, U))}</b></td></tr>`).join('') || '<tr><td colspan="5" class="c">Nessun articolo.</td></tr>'}</tbody></table>
+      <div class="ms-piede">Gru impianti S.a.s di Cau Alessandro &amp; C. · Via Avigliana 4/H - 10057 S.Ambrogio (TO)</div></div>`).join('')}</div>`;
+  }
+  function stampaElenco(el, S) {
+    const nTot = articoli(S).filter((a) => !a.eliminato), nRec = nTot.filter((a) => a.recupero).length;
+    el.innerHTML = `
+      <section class="stampa ms-stampa">
+        <div class="card form no-print ms-scelte">
+          <div class="due"><label>Cosa stampare<select id="msQuali">${QUALI.map(([k, l]) => `<option value="${k}" ${k === quali ? 'selected' : ''}>${l}${k === 'tutti' ? ` (${nTot.length})` : k === 'rec' ? ` (${nRec})` : ` (${nTot.length - nRec})`}</option>`).join('')}</select></label>
+            <label>In ordine di<select id="msOrd">${ORDINI.map(([k, l]) => `<option value="${k}" ${k === ordine ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+          <div class="azioni-lista"><button class="btn" id="btnStampa">🖨️ Stampa / salva PDF</button><button class="btn ghost" id="btnPdf">⬇ Scarica PDF</button>
+            ${info('A4 verticale. L\'asterisco * dopo il codice indica i componenti di recupero: sul foglio c\'è solo l\'asterisco, nessuna scritta. Quantità = quelle a magazzino adesso.')}</div>
+        </div>
+        <div class="fogli-wrap" id="msBox"></div>
+      </section>`;
+    const box = el.querySelector('#msBox');
+    const adatta = () => { const w = box.querySelector('.fogli-pv'); if (!w) return; w.style.zoom = 1; w.style.zoom = Math.min(1, (box.clientWidth - 4) / (210 * 96 / 25.4)).toFixed(3); };
+    const disegna = () => { box.innerHTML = fogliElenco(S); requestAnimationFrame(adatta); };
+    el.querySelector('#msQuali').onchange = (e) => { quali = e.target.value; disegna(); };
+    el.querySelector('#msOrd').onchange = (e) => { ordine = e.target.value; disegna(); };
+    const nome = () => 'Elenco_magazzino' + (quali === 'nuovi' ? '_nuovi' : quali === 'rec' ? '_asterisco' : '') + '_' + new Date().toISOString().slice(0, 10);
+    el.querySelector('#btnStampa').onclick = () => { const t = document.title; document.title = nome(); window.print(); setTimeout(() => (document.title = t), 1000); };
+    el.querySelector('#btnPdf').onclick = async (e) => {
+      const b = e.currentTarget; b.disabled = true; b.textContent = '⏳ Preparo il PDF…';
+      try {
+        const bytes = await PDFX.daStampa((bx) => (bx.innerHTML = fogliElenco(S)), '.foglio-p', true);
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })); a.download = nome() + '.pdf'; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      } catch (er) { UI.toast('PDF non riuscito: ' + er.message, 'err'); }
+      b.disabled = false; b.textContent = '⬇ Scarica PDF';
+    };
+    disegna();
+    return { titolo: 'Stampa elenco magazzino', indietro: '#/magazzino', live: true };
+  }
+
   // testo del materiale sul rapportino stampato: FORNITO E SOSTITUITO QTÀ X, DESCRIZIONE, CODICE FORNITORE [CODICE GI]
   const rigaStampa = (S, m) => { const a = trova(S, m.articoloId) || m; return `FORNITO E SOSTITUITO QTÀ ${String(m.qta || 1).replace('.', ',')}, ${[a.descrizione || m.descrizione, a.codCostruttore].filter(Boolean).join(', ')} [${a.codice || m.codice || ''}]`; };
 
   function route(el, S, parti) {
     if (parti[1] === 'listino') return listino(el, S);
     if (parti[1] === 'inventario') return inventario(el, S);
+    if (parti[1] === 'stampa') return stampaElenco(el, S);
     if (parti[1] === 'a') {
       const a = trova(S, parti[2]);
       if (!a) { el.innerHTML = '<p class="nessuno">Articolo non trovato.</p>'; return { titolo: 'Magazzino', indietro: '#/magazzino' }; }

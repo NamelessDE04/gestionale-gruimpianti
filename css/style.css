@@ -2328,3 +2328,19 @@ textarea.sg-dim { resize: none; overflow: hidden; min-height: 0; line-height: 1.
 @media (max-width: 520px) { .gho-p [data-k="tipo"] { flex: 1 1 calc(100% - 60px); } .gho-p .gho-km { flex: 1 1 90px; } }
 .gho-lav .gho-ml { margin-top: 6px; }
 .gho-lav > .btn.small { margin-top: 6px; }
+/* magazzino: stampa elenco (A4 verticale) */
+.ms-scelte { margin-bottom: 12px; }
+.ms-scelte .azioni-lista { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+.ms-foglio { font-family: Arial, Helvetica, "Liberation Sans", sans-serif; font-size: 9pt; padding: 10mm 10mm 0; }
+.ms-testa { display: flex; align-items: center; gap: 6mm; border-bottom: .4mm solid #000; padding-bottom: 3mm; margin-bottom: 3mm; }
+.ms-testa img { width: 30mm; height: 15mm; object-fit: contain; }
+.ms-testa h2 { margin: 0; font-size: 14pt; }
+.ms-testa p { margin: 1mm 0 0; font-size: 9pt; }
+.ms-testa .grow { flex: 1; }
+.ms-tab { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.ms-tab th { background: #d9d9d9; font-size: 7.5pt; font-weight: 700; padding: 1.2mm 1mm; border: .2mm solid #000; text-align: left; }
+.ms-tab td { padding: 1.1mm 1mm; border: .2mm solid #808080; vertical-align: top; overflow-wrap: anywhere; line-height: 1.15; height: 6mm; }
+.ms-tab td.c, .ms-tab th:last-child { text-align: center; }
+.ms-tab tbody tr:nth-child(even) td { background: #f3f3f3; }
+.ms-piede { position: absolute; left: 10mm; right: 10mm; bottom: 6mm; font-size: 7pt; color: #444; text-align: center; border-top: .2mm solid #999; padding-top: 1.5mm; }
+.ms-foglio, .ms-foglio * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
