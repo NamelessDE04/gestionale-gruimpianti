@@ -114,6 +114,22 @@ window.MAG = (function () {
 
   // codici GI senza buchi: gli articoli mai usati si rinumerano 1, 2, 3…; quelli già usati in un documento
   // (o eliminati ma presenti in un documento) tengono il loro numero, così i documenti già fatti non cambiano
+  // ordine dell'elenco (resta scelto su questo dispositivo)
+  const ORD_L = [['nome', 'Nome'], ['gi', 'N° GI'], ['cod', 'Codice costruttore'], ['qta', 'Quantità (meno pezzi prima)'], ['qtaGiu', 'Quantità (più pezzi prima)'], ['ubic', 'Ubicazione / piano']];
+  let ordL = 'nome'; try { ordL = localStorage.getItem('gid_mag_ord') || 'nome'; } catch (e) {}
+  const ordina = (S, lista) => {
+    const U = usi(S), t = (x) => String(x || '');
+    const cmp = { nome: (a, b) => t(a.descrizione).localeCompare(t(b.descrizione), 'it'),
+      gi: (a, b) => (+a.n || 0) - (+b.n || 0),
+      cod: (a, b) => t(a.codCostruttore || '~').localeCompare(t(b.codCostruttore || '~'), 'it', { numeric: true }),
+      qta: (a, b) => giacenza(S, a, U) - giacenza(S, b, U),
+      qtaGiu: (a, b) => giacenza(S, b, U) - giacenza(S, a, U),
+      ubic: (a, b) => t(a.ubicazione || '~').localeCompare(t(b.ubicazione || '~'), 'it', { numeric: true }) }[ordL] || (() => 0);
+    return lista.slice().sort((a, b) => cmp(a, b) || t(a.descrizione).localeCompare(t(b.descrizione), 'it'));
+  };
+  const barraOrdine = () => `<div class="barra-cerca mag-barra"><input type="search" class="cerca" data-f="q" placeholder="Cerca codice, descrizione, posto…" value="${esc(filtro.q)}">
+    <label class="mag-ord">Ordina per<select id="magOrd">${ORD_L.map(([k, l]) => `<option value="${k}" ${k === ordL ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>`;
+  const collegaOrdine = (el) => { const x = el.querySelector('#magOrd'); if (x) x.onchange = () => { ordL = x.value; try { localStorage.setItem('gid_mag_ord', ordL); } catch (e) {} App.ridisegna(); }; };
   let rinumerando = false;
   async function rinumera(S) {
     if (rinumerando || !puoModificare()) return 0;
@@ -130,7 +146,7 @@ window.MAG = (function () {
   function lista(el, S) {
     rinumera(S).then((n) => n && UI.toast(`Codici GI riordinati (${n})`, 'ok'));
     const U = usi(S), riord = daRiordinare(S);
-    const elenco = cerca(S, filtro.q);
+    const elenco = ordina(S, cerca(S, filtro.q));
     el.innerHTML = `
       <section class="cli mag">
         ${tabs('mag')}
@@ -139,10 +155,10 @@ window.MAG = (function () {
           ${puoModificare() ? '<button class="btn fab" id="btnNuovo"><span class="fab-piu">+</span><span class="fab-txt"> Nuovo articolo</span></button>' : ''}</div>
         ${riord.length ? `<details class="card mag-riord" ${riord.length <= 6 ? 'open' : ''}><summary><b>⚠️ Da riordinare (${riord.length})</b></summary>
           <div class="elenco">${riord.map((a) => riga(S, a, U)).join('')}</div></details>` : ''}
-        <div class="barra-cerca"><input type="search" class="cerca" data-f="q" placeholder="Cerca codice, descrizione, posto…" value="${esc(filtro.q)}"></div>
+        ${barraOrdine()}
         <div class="elenco">${elenco.map((a) => riga(S, a, U)).join('') || `<p class="nessuno">${articoli(S).length ? 'Nessun articolo trovato.' : 'Ancora nessun articolo. Crea il primo con «+ Nuovo articolo».'}</p>`}</div>
       </section>`;
-    collegaFiltri(el);
+    collegaFiltri(el); collegaOrdine(el);
     el.querySelector('#btnNuovo')?.addEventListener('click', () => modale(S, null));
     return { titolo: 'Magazzino ricambi', indietro: '#/', live: true };
   }
@@ -307,12 +323,12 @@ window.MAG = (function () {
   // ---------- INVENTARIO: solo le quantità, da sistemare dopo un conteggio ----------
   function inventario(el, S) {
     const U = usi(S), mod = puoModificare();
-    const elenco = cerca(S, filtro.q);
+    const elenco = ordina(S, cerca(S, filtro.q));
     el.innerHTML = `
       <section class="cli mag listino">
         ${tabs('inv')}
         <div class="sez-head"><h1>Inventario ${info('Tutti gli articoli, solo con le quantità. Dopo un conteggio in magazzino scrivi quanti pezzi ci sono davvero: si salva da solo appena esci dalla casella. Puoi sistemare anche la quantità minima (sotto quella l\'articolo va in «Da riordinare»). I documenti già fatti non cambiano.')}</h1></div>
-        <div class="barra-cerca"><input type="search" class="cerca" data-f="q" placeholder="Cerca codice, descrizione, posto…" value="${esc(filtro.q)}"></div>
+        ${barraOrdine()}
         <div class="lis-righe">${elenco.map((a) => `
           <div class="lis-r inv-r ${sottoScorta(S, a, U) ? 'basso' : ''}" data-a="${a.id}">
             <a class="lis-desc" href="#/magazzino/a/${a.id}"><b>${esc(a.codice + ast(a))}</b>${a.codCostruttore ? ` <small>${esc(a.codCostruttore)}</small>` : ''}<span>${esc(a.descrizione)}</span>${a.ubicazione ? `<small>📍 ${esc(a.ubicazione)}</small>` : ''}</a>
@@ -320,7 +336,7 @@ window.MAG = (function () {
             <label>Minima<input id="im-${a.id}" data-i="min" inputmode="decimal" value="${esc(numO(a.qtaMin) != null ? q(num(a.qtaMin)) : '')}" ${mod ? '' : 'disabled'}></label>
           </div>`).join('') || `<p class="nessuno">${articoli(S).length ? 'Nessun articolo trovato.' : 'Ancora nessun articolo.'}</p>`}</div>
       </section>`;
-    collegaFiltri(el);
+    collegaFiltri(el); collegaOrdine(el);
     el.querySelectorAll('.inv-r input').forEach((x) => x.addEventListener('change', async () => {
       const box = x.closest('.inv-r'), a = trova(S, box.dataset.a); if (!a) return;
       const v = numO(x.value);
@@ -337,9 +353,9 @@ window.MAG = (function () {
   // ---------- STAMPA ELENCO (A4 verticale): tutto, solo nuovi o solo quelli con * ----------
   let quali = 'tutti', ordine = 'desc';
   const QUALI = [['tutti', 'Tutto'], ['nuovi', 'Solo nuovi (senza *)'], ['rec', 'Solo con *']];
-  const ORDINI = [['desc', 'Descrizione'], ['cod', 'Codice'], ['ubic', 'Ubicazione']];
+  const ORDINI = [['desc', 'Nome'], ['gi', 'N° GI'], ['cod', 'Codice costruttore'], ['qta', 'Quantità'], ['ubic', 'Ubicazione / piano']];
   const daStampare = (S) => articoli(S).filter((a) => !a.eliminato && (quali === 'tutti' || (quali === 'rec') === !!a.recupero))
-    .sort((x, y) => { const k = (a) => ordine === 'cod' ? codVis(a) : ordine === 'ubic' ? (a.ubicazione || '~') + ' ' + a.descrizione : a.descrizione || '';
+    .sort((x, y) => { if (ordine === 'gi') return (+x.n || 0) - (+y.n || 0); if (ordine === 'qta') { const U = usi(S); return giacenza(S, x, U) - giacenza(S, y, U); } const k = (a) => ordine === 'cod' ? codVis(a) : ordine === 'ubic' ? (a.ubicazione || '~') + ' ' + a.descrizione : a.descrizione || '';
       return String(k(x)).localeCompare(String(k(y)), 'it', { numeric: true }); });
   const RIGHE_PAG = 38;
   function fogliElenco(S) {
