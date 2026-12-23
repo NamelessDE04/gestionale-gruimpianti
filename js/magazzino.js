@@ -115,21 +115,28 @@ window.MAG = (function () {
   // codici GI senza buchi: gli articoli mai usati si rinumerano 1, 2, 3…; quelli già usati in un documento
   // (o eliminati ma presenti in un documento) tengono il loro numero, così i documenti già fatti non cambiano
   // ordine dell'elenco (resta scelto su questo dispositivo)
-  const ORD_L = [['nome', 'Nome'], ['gi', 'N° GI'], ['cod', 'Codice costruttore'], ['qta', 'Quantità (meno pezzi prima)'], ['qtaGiu', 'Quantità (più pezzi prima)'], ['ubic', 'Ubicazione / piano']];
-  let ordL = 'nome'; try { ordL = localStorage.getItem('gid_mag_ord') || 'nome'; } catch (e) {}
+  const ORD_L = [['nome', 'Nome'], ['gi', 'N° GI'], ['cod', 'Codice costruttore'], ['qta', 'Quantità'], ['ubic', 'Ubicazione / piano']];
+  let ordL = 'nome', giu = false;   // giu = dal più grande al più piccolo (Z→A, 9→1)
+  try { ordL = localStorage.getItem('gid_mag_ord') || 'nome'; if (ordL === 'qtaGiu') { ordL = 'qta'; giu = true; } giu = giu || localStorage.getItem('gid_mag_giu') === '1'; } catch (e) {}
+  // testo della freccia: lettere per nomi e codici, numeri per N° GI e quantità
+  const testoDir = (k, g) => (['gi', 'qta'].includes(k) ? (g ? '↓ 9→1' : '↑ 1→9') : (g ? '↓ Z→A' : '↑ A→Z'));
+  const freccia = () => `<button type="button" class="btn ghost mag-dir" id="magDir" title="${giu ? 'Dal più grande al più piccolo: tocca per invertire' : 'Dal più piccolo al più grande: tocca per invertire'}" aria-label="Inverti ordine">${testoDir(ordL, giu)}</button>`;
   const ordina = (S, lista) => {
     const U = usi(S), t = (x) => String(x || '');
     const cmp = { nome: (a, b) => t(a.descrizione).localeCompare(t(b.descrizione), 'it'),
       gi: (a, b) => (+a.n || 0) - (+b.n || 0),
       cod: (a, b) => t(a.codCostruttore || '~').localeCompare(t(b.codCostruttore || '~'), 'it', { numeric: true }),
       qta: (a, b) => giacenza(S, a, U) - giacenza(S, b, U),
-      qtaGiu: (a, b) => giacenza(S, b, U) - giacenza(S, a, U),
       ubic: (a, b) => t(a.ubicazione || '~').localeCompare(t(b.ubicazione || '~'), 'it', { numeric: true }) }[ordL] || (() => 0);
-    return lista.slice().sort((a, b) => cmp(a, b) || t(a.descrizione).localeCompare(t(b.descrizione), 'it'));
+    const v = giu ? -1 : 1;
+    return lista.slice().sort((a, b) => v * (cmp(a, b) || t(a.descrizione).localeCompare(t(b.descrizione), 'it')));
   };
   const barraOrdine = () => `<div class="barra-cerca mag-barra"><input type="search" class="cerca" data-f="q" placeholder="Cerca codice, descrizione, posto…" value="${esc(filtro.q)}">
-    <label class="mag-ord">Ordina per<select id="magOrd">${ORD_L.map(([k, l]) => `<option value="${k}" ${k === ordL ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>`;
-  const collegaOrdine = (el) => { const x = el.querySelector('#magOrd'); if (x) x.onchange = () => { ordL = x.value; try { localStorage.setItem('gid_mag_ord', ordL); } catch (e) {} App.ridisegna(); }; };
+    <label class="mag-ord">Ordina per<select id="magOrd">${ORD_L.map(([k, l]) => `<option value="${k}" ${k === ordL ? 'selected' : ''}>${l}</option>`).join('')}</select></label>${freccia()}</div>`;
+  const collegaOrdine = (el) => {
+    const x = el.querySelector('#magOrd'); if (x) x.onchange = () => { ordL = x.value; try { localStorage.setItem('gid_mag_ord', ordL); } catch (e) {} App.ridisegna(); };
+    const d = el.querySelector('#magDir'); if (d) d.onclick = () => { giu = !giu; try { localStorage.setItem('gid_mag_giu', giu ? '1' : ''); } catch (e) {} App.ridisegna(); };
+  };
   let rinumerando = false;
   async function rinumera(S) {
     if (rinumerando || !puoModificare()) return 0;
@@ -351,12 +358,13 @@ window.MAG = (function () {
   }
 
   // ---------- STAMPA ELENCO (A4 verticale): tutto, solo nuovi o solo quelli con * ----------
-  let quali = 'tutti', ordine = 'desc';
+  let quali = 'tutti', ordine = 'desc', msGiu = false;
   const QUALI = [['tutti', 'Tutto'], ['nuovi', 'Solo nuovi (senza *)'], ['rec', 'Solo con *']];
   const ORDINI = [['desc', 'Nome'], ['gi', 'N° GI'], ['cod', 'Codice costruttore'], ['qta', 'Quantità'], ['ubic', 'Ubicazione / piano']];
   const daStampare = (S) => articoli(S).filter((a) => !a.eliminato && (quali === 'tutti' || (quali === 'rec') === !!a.recupero))
-    .sort((x, y) => { if (ordine === 'gi') return (+x.n || 0) - (+y.n || 0); if (ordine === 'qta') { const U = usi(S); return giacenza(S, x, U) - giacenza(S, y, U); } const k = (a) => ordine === 'cod' ? codVis(a) : ordine === 'ubic' ? (a.ubicazione || '~') + ' ' + a.descrizione : a.descrizione || '';
-      return String(k(x)).localeCompare(String(k(y)), 'it', { numeric: true }); });
+    .sort((x, y) => (msGiu ? -1 : 1) * cmpStampa(S, x, y));
+  const cmpStampa = (S, x, y) => { if (ordine === 'gi') return (+x.n || 0) - (+y.n || 0); if (ordine === 'qta') { const U = usi(S); return giacenza(S, x, U) - giacenza(S, y, U); } const k = (a) => ordine === 'cod' ? codVis(a) : ordine === 'ubic' ? (a.ubicazione || '~') + ' ' + a.descrizione : a.descrizione || '';
+      return String(k(x)).localeCompare(String(k(y)), 'it', { numeric: true }); };
   const RIGHE_PAG = 38;
   function fogliElenco(S) {
     const U = usi(S), lista = daStampare(S), oggiTxt = new Date().toLocaleDateString('it-IT');
@@ -376,7 +384,7 @@ window.MAG = (function () {
       <section class="stampa ms-stampa">
         <div class="card form no-print ms-scelte">
           <div class="due"><label>Cosa stampare<select id="msQuali">${QUALI.map(([k, l]) => `<option value="${k}" ${k === quali ? 'selected' : ''}>${l}${k === 'tutti' ? ` (${nTot.length})` : k === 'rec' ? ` (${nRec})` : ` (${nTot.length - nRec})`}</option>`).join('')}</select></label>
-            <label>In ordine di<select id="msOrd">${ORDINI.map(([k, l]) => `<option value="${k}" ${k === ordine ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+            <div class="mag-barra"><label class="mag-ord">In ordine di<select id="msOrd">${ORDINI.map(([k, l]) => `<option value="${k}" ${k === ordine ? 'selected' : ''}>${l}</option>`).join('')}</select></label><button type="button" class="btn ghost mag-dir" id="msDir" aria-label="Inverti ordine">${testoDir(ordine, msGiu)}</button></div></div>
           <div class="azioni-lista"><button class="btn" id="btnStampa">🖨️ Stampa / salva PDF</button><button class="btn ghost" id="btnPdf">⬇ Scarica PDF</button>
             ${info('A4 verticale. L\'asterisco * dopo il codice indica i componenti di recupero: sul foglio c\'è solo l\'asterisco, nessuna scritta. Quantità = quelle a magazzino adesso.')}</div>
         </div>
@@ -386,7 +394,9 @@ window.MAG = (function () {
     const adatta = () => { const w = box.querySelector('.fogli-pv'); if (!w) return; w.style.zoom = 1; w.style.zoom = Math.min(1, (box.clientWidth - 4) / (210 * 96 / 25.4)).toFixed(3); };
     const disegna = () => { box.innerHTML = fogliElenco(S); requestAnimationFrame(adatta); };
     el.querySelector('#msQuali').onchange = (e) => { quali = e.target.value; disegna(); };
-    el.querySelector('#msOrd').onchange = (e) => { ordine = e.target.value; disegna(); };
+    const dir = el.querySelector('#msDir'), aggDir = () => (dir.textContent = testoDir(ordine, msGiu));
+    el.querySelector('#msOrd').onchange = (e) => { ordine = e.target.value; aggDir(); disegna(); };
+    dir.onclick = () => { msGiu = !msGiu; aggDir(); disegna(); };
     const nome = () => 'Elenco_magazzino' + (quali === 'nuovi' ? '_nuovi' : quali === 'rec' ? '_asterisco' : '') + '_' + new Date().toISOString().slice(0, 10);
     el.querySelector('#btnStampa').onclick = () => { const t = document.title; document.title = nome(); window.print(); setTimeout(() => (document.title = t), 1000); };
     el.querySelector('#btnPdf').onclick = async (e) => {

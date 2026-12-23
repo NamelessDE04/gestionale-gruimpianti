@@ -2350,3 +2350,5 @@ textarea.sg-dim { resize: none; overflow: hidden; min-height: 0; line-height: 1.
 .mag-ord { flex: 0 1 230px; margin: 0; font-size: 12px; }
 .mag-ord select { margin: 2px 0 0; }
 @media (max-width: 520px) { .mag-ord { flex: 1 1 100%; } }
+.mag-dir { flex: 0 0 auto; min-height: 44px; padding: 0 12px; white-space: nowrap; }
+@media (max-width: 520px) { .mag-barra .mag-ord { flex: 1 1 150px; } }
