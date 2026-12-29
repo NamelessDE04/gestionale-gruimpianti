@@ -192,14 +192,20 @@ window.MAG = (function () {
       if (d?.tipo !== 'gestionale-gruimpianti-articoli' || !Array.isArray(d.articoli)) return UI.toast('Non è un file di articoli del magazzino', 'err');
       const CAMPI = ['marca', 'codCostruttore', 'descrizione', 'ubicazione', 'note'];
       const up = (v) => String(v ?? '').trim().toUpperCase();
-      const cambi = [];
+      const cambi = [], bloccati = [], U0 = usi(S);
       d.articoli.forEach((x) => { const a = trova(S, x.id); if (!a || a.eliminato) return;
         const nuovo = {}; CAMPI.forEach((k) => { if (k in x && up(x[k]) !== String(a[k] || '')) nuovo[k] = up(x[k]); });
         if ('recupero' in x && !!x.recupero !== !!a.recupero) nuovo.recupero = !!x.recupero;
+        // nuovo codice GI (per togliere i buchi): solo se l'articolo non è ancora in nessun documento
+        if (/^GI\d{4}$/.test(x.codice || '') && x.codice !== a.codice) { if (U0[a.id]) bloccati.push(a.codice); else { nuovo.codice = x.codice; nuovo.n = +x.codice.slice(2); } }
         if (Object.keys(nuovo).length) cambi.push({ a, nuovo }); });
+      if (bloccati.length) return UI.toast(`Questi articoli sono già nei documenti e non possono cambiare codice: ${bloccati.join(', ')}`, 'err');
+      // alla fine non devono esserci due articoli con lo stesso codice
+      const finali = articoli(S).filter((a) => !a.eliminato).map((a) => cambi.find((c) => c.a.id === a.id)?.nuovo.codice || a.codice);
+      if (new Set(finali).size !== finali.length) return UI.toast('Nel file ci sono codici GI doppi: non ricarico niente', 'err');
       if (!cambi.length) return UI.toast('Nessuna differenza: niente da cambiare');
       const vuote = cambi.filter((c) => c.nuovo.descrizione === '' || c.nuovo.ubicazione === '').length;
-      if (!UI.conferma(`Aggiornare ${cambi.length} articoli?\n\nCambiano solo marca, codice costruttore, descrizione, ubicazione e note. Quantità, carichi e prezzi restano come sono.${vuote ? `\n\nAttenzione: in ${vuote} articoli la descrizione o l'ubicazione resterebbe vuota.` : ''}`)) return;
+      if (!UI.conferma(`Aggiornare ${cambi.length} articoli?\n\nCambiano solo marca, codice costruttore, descrizione, ubicazione, note${cambi.some((c) => c.nuovo.codice) ? ' e codici GI' : ''}. Quantità, carichi e prezzi restano come sono.${vuote ? `\n\nAttenzione: in ${vuote} articoli la descrizione o l'ubicazione resterebbe vuota.` : ''}`)) return;
       for (const c of cambi) { const prima = {}; Object.keys(c.nuovo).forEach((k) => (prima[k] = c.a[k] ?? ''));
         await UI.salva('articoli', { ...c.a, ...c.nuovo, primaDelJson: c.a.primaDelJson || prima }); }
       UT.registra('modifica', `Magazzino: ricaricati da JSON ${cambi.length} articoli`);
