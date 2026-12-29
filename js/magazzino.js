@@ -163,7 +163,7 @@ window.MAG = (function () {
         ${tabs('mag')}
         <div class="sez-head"><h1>Magazzino ricambi ${info('Tutti gli articoli con la quantità che c\'è a magazzino. La quantità scende da sola quando il materiale si usa in un rapportino, in un intervento GHO o in un DDT. Quando arriva merce tocca l\'articolo e poi «+ Carico». Se la quantità scende sotto la minima, l\'articolo va in «Da riordinare» e compare un avviso in home. Per sistemare le quantità dopo un conteggio usa «Inventario». L\'asterisco * dopo il codice indica un componente di recupero. Con «🖨️ Stampa elenco» stampi o salvi in PDF tutto, solo i nuovi o solo quelli con *.')}</h1>
           <a class="btn ghost" href="#/magazzino/stampa">🖨️ Stampa elenco</a>
-          ${UT.isDev() ? '<button class="btn ghost" id="btnEspJ" title="Solo Developer">⬇ Esporta JSON</button><button class="btn ghost" id="btnImpJ" title="Solo Developer">⬆ Ricarica JSON</button><input type="file" id="fImpJ" accept=".json,application/json" hidden>' : ''}
+          ${UT.puo('mag.json') && !UT.solaLettura() ? '<button class="btn ghost" id="btnEspJ" title="Esporta gli articoli">⬇ Esporta JSON</button><button class="btn ghost" id="btnImpJ" title="Ricarica gli articoli sistemati">⬆ Ricarica JSON</button><input type="file" id="fImpJ" accept=".json,application/json" hidden>' : ''}
           ${puoModificare() ? '<button class="btn fab" id="btnNuovo"><span class="fab-piu">+</span><span class="fab-txt"> Nuovo articolo</span></button>' : ''}</div>
         ${riord.length ? `<details class="card mag-riord" ${riord.length <= 6 ? 'open' : ''}><summary><b>⚠️ Da riordinare (${riord.length})</b></summary>
           <div class="elenco">${riord.map((a) => riga(S, a, U)).join('')}</div></details>` : ''}
