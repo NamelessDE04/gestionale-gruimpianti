@@ -2357,3 +2357,16 @@ textarea.sg-dim { resize: none; overflow: hidden; min-height: 0; line-height: 1.
 .mag-note-s { white-space: pre-wrap; font-weight: 500; overflow-wrap: anywhere; }
 @keyframes modalScuoti { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
 .modal.modal-scuoti { animation: modalScuoti .35s ease; }
+.mag-marca { display: inline-block; margin-left: 8px; font-size: 11px; font-weight: 700; color: #5b6b80; background: #eef2f7; border-radius: 6px; padding: 1px 6px; vertical-align: middle; }
+.mm-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mm-chips .chip-t small { opacity: .6; margin-left: 3px; }
+.mm-az { display: flex; gap: 6px; margin: 6px 0; }
+.mm-lista { border-top: 1px solid #e6eaf0; }
+.mm-r { display: flex; gap: 10px; align-items: flex-start; padding: 9px 4px; border-bottom: 1px solid #e6eaf0; margin: 0; font-weight: 400; cursor: pointer; }
+.mm-r input { flex: 0 0 22px; width: 22px; height: 22px; min-height: 0; padding: 0; margin: 2px 0 0; }
+.mm-r > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mm-r small { display: block; }
+.mm-dopo { color: #1f7a3a; margin-top: 2px; }
+.mm-gia { opacity: .7; }
+.mm-annulla { margin: 10px 0 0; }
+.riga-main .mag-marca { align-self: flex-start; width: auto; margin: 3px 0 0; }

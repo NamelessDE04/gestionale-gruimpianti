@@ -74,7 +74,8 @@ window.MAG = (function () {
   // componente di recupero = asterisco dopo il codice (la parola «recupero» non compare mai sulle stampe)
   const ast = (a) => (a.recupero ? ' *' : '');
   const codVis = (a) => (a.codCostruttore || a.codice || '—') + ast(a);
-  const testoArt = (a) => [a.codice, a.codCostruttore, a.descrizione, a.ubicazione, a.note].join(' ').toLowerCase();
+  const testoArt = (a) => [a.codice, a.codCostruttore, a.marca, a.descrizione, a.ubicazione, a.note].join(' ').toLowerCase();
+  const marche = (S) => [...new Set(articoli(S).map((a) => a.marca).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'it'));
   const cerca = (S, t) => {
     const parole = String(t || '').toLowerCase().split(/\s+/).filter(Boolean);
     return articoli(S).filter((a) => !a.eliminato && parole.every((p) => testoArt(a).includes(p)))
@@ -94,7 +95,7 @@ window.MAG = (function () {
       if (t.length < 2 || (soloSe && !soloSe())) { box.hidden = true; return; }
       const U = usi(S);
       lista = cerca(S, t).slice(0, 8);
-      box.innerHTML = lista.length ? lista.map((a, i) => `<button type="button" data-i="${i}"><b>${esc(a.codice + ast(a))}</b>${a.codCostruttore ? ` <small>${esc(a.codCostruttore)}</small>` : ''}<span>${esc(a.descrizione)}</span><em class="${giacenza(S, a, U) <= 0 ? 'txt-ko' : ''}">${q(giacenza(S, a, U))} a mag.</em></button>`).join('') : '';
+      box.innerHTML = lista.length ? lista.map((a, i) => `<button type="button" data-i="${i}"><b>${esc(a.codice + ast(a))}</b>${a.codCostruttore || a.marca ? ` <small>${esc([a.codCostruttore, a.marca].filter(Boolean).join(' · '))}</small>` : ''}<span>${esc(a.descrizione)}</span><em class="${giacenza(S, a, U) <= 0 ? 'txt-ko' : ''}">${q(giacenza(S, a, U))} a mag.</em></button>`).join('') : '';
       box.hidden = !lista.length;
       box.querySelectorAll('[data-i]').forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); box.hidden = true; scegli(lista[+b.dataset.i]); }));
     };
@@ -115,7 +116,7 @@ window.MAG = (function () {
   // codici GI senza buchi: gli articoli mai usati si rinumerano 1, 2, 3…; quelli già usati in un documento
   // (o eliminati ma presenti in un documento) tengono il loro numero, così i documenti già fatti non cambiano
   // ordine dell'elenco (resta scelto su questo dispositivo)
-  const ORD_L = [['nome', 'Nome'], ['gi', 'N° GI'], ['cod', 'Codice costruttore'], ['qta', 'Quantità'], ['ubic', 'Ubicazione / piano']];
+  const ORD_L = [['nome', 'Nome'], ['gi', 'N° GI'], ['cod', 'Codice costruttore'], ['marca', 'Marca'], ['qta', 'Quantità'], ['ubic', 'Ubicazione / piano']];
   let ordL = 'nome', giu = false;   // giu = dal più grande al più piccolo (Z→A, 9→1)
   try { ordL = localStorage.getItem('gid_mag_ord') || 'nome'; if (ordL === 'qtaGiu') { ordL = 'qta'; giu = true; } giu = giu || localStorage.getItem('gid_mag_giu') === '1'; } catch (e) {}
   // testo della freccia: lettere per nomi e codici, numeri per N° GI e quantità
@@ -126,6 +127,7 @@ window.MAG = (function () {
     const cmp = { nome: (a, b) => t(a.descrizione).localeCompare(t(b.descrizione), 'it'),
       gi: (a, b) => (+a.n || 0) - (+b.n || 0),
       cod: (a, b) => t(a.codCostruttore || '~').localeCompare(t(b.codCostruttore || '~'), 'it', { numeric: true }),
+      marca: (a, b) => t(a.marca || '~').localeCompare(t(b.marca || '~'), 'it'),
       qta: (a, b) => giacenza(S, a, U) - giacenza(S, b, U),
       ubic: (a, b) => t(a.ubicazione || '~').localeCompare(t(b.ubicazione || '~'), 'it', { numeric: true }) }[ordL] || (() => 0);
     const v = giu ? -1 : 1;
@@ -159,6 +161,7 @@ window.MAG = (function () {
         ${tabs('mag')}
         <div class="sez-head"><h1>Magazzino ricambi ${info('Tutti gli articoli con la quantità che c\'è a magazzino. La quantità scende da sola quando il materiale si usa in un rapportino, in un intervento GHO o in un DDT. Quando arriva merce tocca l\'articolo e poi «+ Carico». Se la quantità scende sotto la minima, l\'articolo va in «Da riordinare» e compare un avviso in home. Per sistemare le quantità dopo un conteggio usa «Inventario». L\'asterisco * dopo il codice indica un componente di recupero. Con «🖨️ Stampa elenco» stampi o salvi in PDF tutto, solo i nuovi o solo quelli con *.')}</h1>
           <a class="btn ghost" href="#/magazzino/stampa">🖨️ Stampa elenco</a>
+          ${puoModificare() && articoli(S).some((a) => !a.eliminato && !a.marca) ? '<a class="btn ghost" href="#/magazzino/marche">🏷 Sistema marche</a>' : ''}
           ${puoModificare() ? '<button class="btn fab" id="btnNuovo"><span class="fab-piu">+</span><span class="fab-txt"> Nuovo articolo</span></button>' : ''}</div>
         ${riord.length ? `<details class="card mag-riord" ${riord.length <= 6 ? 'open' : ''}><summary><b>⚠️ Da riordinare (${riord.length})</b></summary>
           <div class="elenco">${riord.map((a) => riga(S, a, U)).join('')}</div></details>` : ''}
@@ -173,7 +176,7 @@ window.MAG = (function () {
     const g = giacenza(S, a, U), basso = sottoScorta(S, a, U);
     // nell'elenco solo codice costruttore, descrizione e pezzi a magazzino: il resto si vede aprendo l'articolo
     return `<a class="riga mag-riga ${basso ? 'basso' : ''}" href="#/magazzino/a/${a.id}">
-      <div class="riga-main"><b class="mag-cc">${esc(codVis(a))}</b><span class="mag-desc">${esc(a.descrizione)}</span>${a.note ? `<small class="mag-note">📝 ${esc(a.note)}</small>` : ''}</div>
+      <div class="riga-main"><b class="mag-cc">${esc(codVis(a))}</b>${a.marca ? `<small class="mag-marca">${esc(a.marca)}</small>` : ''}<span class="mag-desc">${esc(a.descrizione)}</span>${a.note ? `<small class="mag-note">📝 ${esc(a.note)}</small>` : ''}</div>
       <div class="mag-qta ${basso ? 'txt-ko' : ''}"><b>${q(g)}</b><small>a mag.</small></div>›</a>`;
   }
   function collegaFiltri(el) {
@@ -198,6 +201,7 @@ window.MAG = (function () {
           <div class="griglia-campi">
             ${campo('Codice nostro', esc(a.codice))}
             ${campo('Codice costruttore', esc(a.codCostruttore))}
+            ${campo('Marca / produttore', esc(a.marca))}
             ${campo('Tipo', a.recupero ? '* Di recupero' : 'Nuovo')}
             ${campo('Descrizione', esc(a.descrizione))}
             ${campo('Ubicazione', esc(a.ubicazione))}
@@ -251,6 +255,7 @@ window.MAG = (function () {
       campi: [
         { k: 'descrizione', label: 'Descrizione', req: true, maiuscolo: true },
         { k: 'codCostruttore', label: 'Codice costruttore', mezza: true, maiuscolo: true, placeholder: 'es. LC1D09' },
+        { k: 'marca', label: 'Marca / produttore', mezza: true, maiuscolo: true, lista: marche(S) },
         { k: 'ubicazione', label: 'Ubicazione', req: true, mezza: true, maiuscolo: true, placeholder: 'es. SCAFFALE 3 · CASSETTO B' },
         { k: 'qta', label: nuovo ? 'Quantità a magazzino ora' : 'Quantità a magazzino', num: true, mezza: true },
         { k: 'qtaMin', label: 'Quantità minima (per riordinare)', num: true, mezza: true },
@@ -261,7 +266,7 @@ window.MAG = (function () {
       onSalva: async (v) => {
         const doc = nuovo ? { id: uid(), n: prossimoN(S), creato: new Date().toISOString(), carichi: [], base: 0 } : { ...a };
         if (nuovo) doc.codice = codice(doc.n);
-        Object.assign(doc, { descrizione: v.descrizione, codCostruttore: v.codCostruttore, ubicazione: v.ubicazione, qtaMin: numO(v.qtaMin), recupero: !!v.recupero, note: String(v.note || '').trim().toUpperCase() }); delete doc.scorta;
+        Object.assign(doc, { descrizione: v.descrizione, codCostruttore: v.codCostruttore, marca: String(v.marca || '').trim().toUpperCase(), ubicazione: v.ubicazione, qtaMin: numO(v.qtaMin), recupero: !!v.recupero, note: String(v.note || '').trim().toUpperCase() }); delete doc.scorta;
         const qx = numO(v.qta);
         if (qx != null) doc.base = num(doc.base) + qx - (nuovo ? 0 : giacenza(S, a, U));
         if (pr) Object.assign(doc, calcolaPrezzi(S, doc, v, nuovo ? { magg: null } : { prezzoNostro: numO(a.prezzoNostro), magg: numO(a.magg), prezzoCliente: prezzoCliente(S, a) }));
@@ -362,22 +367,22 @@ window.MAG = (function () {
   // ---------- STAMPA ELENCO (A4 verticale): tutto, solo nuovi o solo quelli con * ----------
   let quali = 'tutti', ordine = 'desc', msGiu = false;
   const QUALI = [['tutti', 'Tutto'], ['nuovi', 'Solo nuovi (senza *)'], ['rec', 'Solo con *']];
-  const ORDINI = [['desc', 'Nome'], ['gi', 'N° GI'], ['cod', 'Codice costruttore'], ['qta', 'Quantità'], ['ubic', 'Ubicazione / piano']];
+  const ORDINI = [['desc', 'Nome'], ['gi', 'N° GI'], ['cod', 'Codice costruttore'], ['marca', 'Marca'], ['qta', 'Quantità'], ['ubic', 'Ubicazione / piano']];
   const daStampare = (S) => articoli(S).filter((a) => !a.eliminato && (quali === 'tutti' || (quali === 'rec') === !!a.recupero))
     .sort((x, y) => (msGiu ? -1 : 1) * cmpStampa(S, x, y));
-  const cmpStampa = (S, x, y) => { if (ordine === 'gi') return (+x.n || 0) - (+y.n || 0); if (ordine === 'qta') { const U = usi(S); return giacenza(S, x, U) - giacenza(S, y, U); } const k = (a) => ordine === 'cod' ? codVis(a) : ordine === 'ubic' ? (a.ubicazione || '~') + ' ' + a.descrizione : a.descrizione || '';
+  const cmpStampa = (S, x, y) => { if (ordine === 'gi') return (+x.n || 0) - (+y.n || 0); if (ordine === 'qta') { const U = usi(S); return giacenza(S, x, U) - giacenza(S, y, U); } const k = (a) => ordine === 'cod' ? codVis(a) : ordine === 'marca' ? (a.marca || '~') + ' ' + a.descrizione : ordine === 'ubic' ? (a.ubicazione || '~') + ' ' + a.descrizione : a.descrizione || '';
       return String(k(x)).localeCompare(String(k(y)), 'it', { numeric: true }); };
   const RIGHE_PAG = 38;
   function fogliElenco(S) {
     const U = usi(S), lista = daStampare(S), oggiTxt = new Date().toLocaleDateString('it-IT');
     // righe per pagina: le descrizioni lunghe vanno a capo e contano doppio (mai una riga che esce dal foglio)
-    const peso = (a) => Math.max(1, Math.ceil(String(a.descrizione || '').length / 52), Math.ceil(String(a.ubicazione || '').length / 17), Math.ceil(String(a.codCostruttore || '').length / 16));
+    const peso = (a) => Math.max(1, Math.ceil(String(a.descrizione || '').length / 40), Math.ceil(String(a.ubicazione || '').length / 14), Math.ceil(String(a.marca || '').length / 13), Math.ceil(String(a.codCostruttore || '').length / 16));
     const pag = [[]]; let usato = 0;
     lista.forEach((a) => { const w = peso(a); if (usato + w > RIGHE_PAG && pag[pag.length - 1].length) { pag.push([]); usato = 0; } pag[pag.length - 1].push(a); usato += w; });
     return `<div class="fogli-pv ms-fogli">${pag.map((p, k) => `<div class="foglio-p ms-foglio">
       <div class="ms-testa"><img src="img/logo-grande.png" alt=""><div class="grow"><h2>ELENCO MAGAZZINO RICAMBI</h2><p>${lista.length} ${lista.length === 1 ? 'articolo' : 'articoli'} · ${oggiTxt}</p></div><span>Pag. ${k + 1}/${pag.length}</span></div>
-      <table class="ms-tab"><thead><tr><th style="width:18mm">CODICE</th><th style="width:36mm">COD. COSTRUTTORE</th><th>DESCRIZIONE</th><th style="width:34mm">UBICAZIONE</th><th style="width:15mm">Q.TÀ</th></tr></thead>
-      <tbody>${p.map((a) => `<tr><td>${esc(a.codice || '')}</td><td><b>${esc((a.codCostruttore || '') + (a.codCostruttore ? ast(a) : ''))}</b></td><td>${esc(a.descrizione || '')}${a.codCostruttore ? '' : `<b>${ast(a)}</b>`}</td><td>${esc(a.ubicazione || '')}</td><td class="c"><b>${q(giacenza(S, a, U))}</b></td></tr>`).join('') || '<tr><td colspan="5" class="c">Nessun articolo.</td></tr>'}</tbody></table>
+      <table class="ms-tab"><thead><tr><th style="width:18mm">CODICE</th><th style="width:32mm">COD. COSTRUTTORE</th><th style="width:26mm">MARCA</th><th>DESCRIZIONE</th><th style="width:28mm">UBICAZIONE</th><th style="width:15mm">Q.TÀ</th></tr></thead>
+      <tbody>${p.map((a) => `<tr><td>${esc(a.codice || '')}</td><td><b>${esc((a.codCostruttore || '') + (a.codCostruttore ? ast(a) : ''))}</b></td><td>${esc(a.marca || '')}</td><td>${esc(a.descrizione || '')}${a.codCostruttore ? '' : `<b>${ast(a)}</b>`}</td><td>${esc(a.ubicazione || '')}</td><td class="c"><b>${q(giacenza(S, a, U))}</b></td></tr>`).join('') || '<tr><td colspan="6" class="c">Nessun articolo.</td></tr>'}</tbody></table>
       <div class="ms-piede">Gru impianti S.a.s di Cau Alessandro &amp; C. · Via Avigliana 4/H - 10057 S.Ambrogio (TO)</div></div>`).join('')}</div>`;
   }
   function stampaElenco(el, S) {
@@ -417,7 +422,73 @@ window.MAG = (function () {
   // testo del materiale sul rapportino stampato: FORNITO E SOSTITUITO QTÀ X, DESCRIZIONE, CODICE FORNITORE [CODICE GI]
   const rigaStampa = (S, m) => { const a = trova(S, m.articoloId) || m; return `FORNITO E SOSTITUITO QTÀ ${String(m.qta || 1).replace('.', ',')}, ${[a.descrizione || m.descrizione, a.codCostruttore].filter(Boolean).join(', ')} [${a.codice || m.codice || ''}]`; };
 
+  // ---------- SISTEMA MARCHE ----------
+  // Per gli articoli creati quando la casella Marca non c'era: scegli una parola (la marca), l'app trova gli articoli
+  // che la hanno scritta nella descrizione, nel codice costruttore o nelle note, e la sposta nella casella Marca.
+  // Niente si perde: prima della modifica il testo com'era resta salvato nell'articolo (prima) e si può annullare.
+  const parole = (x) => String(x || '').toUpperCase().split(/[^A-Z0-9À-Ü&.\-]+/).filter(Boolean);
+  const haParola = (testo, w) => parole(testo).includes(w);
+  const togli = (testo, w) => String(testo || '').split(/(\s+)/).filter((x) => x.trim().toUpperCase().replace(/^[-–·,;:()\[\]]+|[-–·,;:()\[\]]+$/g, '') !== w)
+    .join('').replace(/\s{2,}/g, ' ').replace(/^[\s\-–·,;:]+|[\s\-–·,;:]+$/g, '').replace(/\(\s*\)/g, '').trim();
+  let marcaCerca = '', ultimoGiro = null;
+  function sistemaMarche(el, S) {
+    const tutti = articoli(S).filter((a) => !a.eliminato), senza = tutti.filter((a) => !a.marca);
+    // parole che compaiono in più articoli senza marca: tra queste di solito ci sono le marche (tocchi solo quelle giuste)
+    const conta = {};
+    senza.forEach((a) => new Set([...parole(a.descrizione), ...parole(a.codCostruttore), ...parole(a.note)]).forEach((w) => { if (w.length >= 2 && !/^\d+([.,]\d+)?[A-Z]{0,3}$/.test(w)) conta[w] = (conta[w] || 0) + 1; }));
+    const frequenti = Object.entries(conta).filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 60);
+    const w = marcaCerca.trim().toUpperCase();
+    const trovati = w ? tutti.filter((a) => haParola(a.descrizione, w) || haParola(a.codCostruttore, w) || haParola(a.note, w)) : [];
+    const dopo = (a) => ({ marca: a.marca || w, descrizione: togli(a.descrizione, w) || a.descrizione, codCostruttore: haParola(a.codCostruttore, w) ? togli(a.codCostruttore, w) : a.codCostruttore, note: haParola(a.note, w) ? togli(a.note, w) : a.note });
+    el.innerHTML = `
+      <section class="cli mag mag-marche">
+        ${tabs('mag')}
+        <div class="card"><h1>Sistema le marche ${info('Per gli articoli creati prima che ci fosse la casella Marca. Scegli una marca tra le parole qui sotto (o scrivila), controlla l\'elenco e premi «Sposta nella casella Marca»: la parola viene tolta dalla descrizione (o dal codice costruttore / dalle note) e messa nella casella Marca. Il testo di prima resta salvato: con «↩ Annulla» torna tutto com\'era.')}</h1>
+          <p class="muted small"><b>${senza.length}</b> articoli senza marca su ${tutti.length}${marche(S).length ? ` · marche già usate: ${marche(S).map(esc).join(', ')}` : ''}</p>
+          <label>Marca da cercare<input id="mmW" value="${esc(marcaCerca)}" placeholder="scrivi la marca o toccala qui sotto" autocomplete="off"></label>
+          ${frequenti.length ? `<p class="muted small" style="margin:8px 0 4px">Parole che si ripetono negli articoli senza marca (tocca quelle che sono marche):</p>
+          <div class="mm-chips">${frequenti.map(([x, n]) => `<button type="button" class="chip-t ${x === w ? 'on' : ''}" data-w="${esc(x)}">${esc(x)} <small>${n}</small></button>`).join('')}</div>` : ''}
+          ${ultimoGiro ? `<p class="mm-annulla"><button type="button" class="btn ghost small" id="mmAnn">↩ Annulla l'ultimo spostamento (${ultimoGiro.length})</button></p>` : ''}
+        </div>
+        ${w ? `<div class="card"><h2>${trovati.length} ${trovati.length === 1 ? 'articolo contiene' : 'articoli contengono'} «${esc(w)}»</h2>
+          ${trovati.length ? `<div class="mm-az"><button type="button" class="btn ghost small" id="mmTutti">Seleziona tutti</button><button type="button" class="btn ghost small" id="mmNessuno">Nessuno</button></div>
+          <div class="mm-lista">${trovati.map((a) => { const d = dopo(a), gia = a.marca && a.marca !== w; return `
+            <label class="mm-r ${gia ? 'mm-gia' : ''}"><input type="checkbox" value="${a.id}" ${gia ? '' : 'checked'}>
+              <span><b>${esc(a.codice)}</b> ${esc(a.descrizione)}${a.codCostruttore ? ` <small>· ${esc(a.codCostruttore)}</small>` : ''}
+                <small class="mm-dopo">→ Marca <b>${esc(d.marca)}</b> · ${esc(d.descrizione)}${d.codCostruttore ? ' · ' + esc(d.codCostruttore) : ''}</small>
+                ${gia ? `<small class="txt-ko">ha già la marca ${esc(a.marca)}</small>` : ''}</span></label>`; }).join('')}</div>
+          <div class="azioni-form"><span class="grow"></span><button type="button" class="btn" id="mmVai">Sposta nella casella Marca</button></div>` : '<p class="nessuno">Nessun articolo con questa parola.</p>'}</div>` : ''}
+        <p class="centro"><a class="btn ghost" href="#/magazzino">Torna al magazzino</a></p>
+      </section>`;
+    const inp = el.querySelector('#mmW');
+    let t; inp.oninput = () => { clearTimeout(t); t = setTimeout(() => { marcaCerca = inp.value; const pos = inp.selectionStart; sistemaMarche(el, S); const n = el.querySelector('#mmW'); n.focus(); n.setSelectionRange(pos, pos); }, 350); };
+    el.querySelectorAll('[data-w]').forEach((b) => (b.onclick = () => { marcaCerca = b.dataset.w; sistemaMarche(el, S); }));
+    el.querySelector('#mmTutti')?.addEventListener('click', () => el.querySelectorAll('.mm-r input').forEach((x) => (x.checked = true)));
+    el.querySelector('#mmNessuno')?.addEventListener('click', () => el.querySelectorAll('.mm-r input').forEach((x) => (x.checked = false)));
+    el.querySelector('#mmVai')?.addEventListener('click', async () => {
+      const ids = [...el.querySelectorAll('.mm-r input:checked')].map((x) => x.value);
+      if (!ids.length) return UI.toast('Spunta almeno un articolo', 'err');
+      if (!UI.conferma(`Mettere «${w}» come marca in ${ids.length} ${ids.length === 1 ? 'articolo' : 'articoli'} e toglierla dalla descrizione?`)) return;
+      const giro = [];
+      for (const id of ids) { const a = trova(S, id); if (!a) continue;
+        const prima = { marca: a.marca || '', descrizione: a.descrizione || '', codCostruttore: a.codCostruttore || '', note: a.note || '' };
+        const nuovo = { ...a, ...dopo(a), marca: w, primaDellaMarca: a.primaDellaMarca || prima };
+        await UI.salva('articoli', nuovo); giro.push({ id, prima }); }
+      ultimoGiro = giro; marcaCerca = '';
+      UT.registra('modifica', `Magazzino: marca ${w} su ${giro.length} articoli`);
+      UI.toast(`Fatto: ${giro.length} ${giro.length === 1 ? 'articolo' : 'articoli'} con marca ${w}`, 'ok');
+      sistemaMarche(el, App.dati() || S);
+    });
+    el.querySelector('#mmAnn')?.addEventListener('click', async () => {
+      if (!UI.conferma('Rimettere com\'erano gli articoli dell\'ultimo spostamento?')) return;
+      for (const g of ultimoGiro) { const a = trova(S, g.id); if (a) await UI.salva('articoli', { ...a, ...g.prima }); }
+      UI.toast('Rimesso tutto com\'era', 'ok'); ultimoGiro = null; sistemaMarche(el, App.dati() || S);
+    });
+    return { titolo: 'Sistema le marche', indietro: '#/magazzino', live: false };
+  }
+
   function route(el, S, parti) {
+    if (parti[1] === 'marche') return puoModificare() ? sistemaMarche(el, S) : lista(el, S);
     if (parti[1] === 'listino') return listino(el, S);
     if (parti[1] === 'inventario') return inventario(el, S);
     if (parti[1] === 'stampa') return stampaElenco(el, S);
