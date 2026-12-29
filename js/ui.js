@@ -256,7 +256,16 @@ window.UI = (function () {
     const chiudi = () => { ov.remove(); document.body.classList.remove('modal-aperto'); };
     ov.querySelector('.modal-x').onclick = chiudi;
     ov.querySelector('[data-annulla]').onclick = chiudi;
-    ov.addEventListener('click', (e) => { if (toccoFuori(e, ov)) chiudi(); });
+    // tocco fuori per sbaglio: se hai già scritto qualcosa la finestra NON si chiude (si chiude solo con Annulla o ✕)
+    const stato = () => JSON.stringify([...f.elements].map((x) => (x.type === 'checkbox' || x.type === 'radio' ? x.checked : x.value))) + JSON.stringify(immagini);
+    let iniziale = '';
+    setTimeout(() => (iniziale = stato()), 0);
+    ov.addEventListener('click', (e) => {
+      if (!toccoFuori(e, ov)) return;
+      if (stato() === iniziale) return chiudi();
+      const box = ov.querySelector('.modal'); box?.classList.remove('modal-scuoti'); void box?.offsetWidth; box?.classList.add('modal-scuoti');
+      toast('Per chiudere senza salvare tocca Annulla o ✕');
+    });
     setTimeout(() => f.querySelector('input:not([type=checkbox]):not([type=file]),textarea')?.focus({ preventScroll: true }), 50);
     f.onsubmit = async (e) => {
       e.preventDefault();
