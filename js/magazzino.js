@@ -149,13 +149,15 @@ window.MAG = (function () {
     mobili.forEach((a) => { while (fissi.has(k)) k++; if (+a.n !== k) cambi.push({ ...a, n: k, codice: codice(k) }); k++; });
     if (!cambi.length) return 0;
     rinumerando = true;
-    try { for (const d of cambi) await UI.salva('articoli', d); } finally { rinumerando = false; }
+    try { for (const d of cambi) { const ora = trova(App.dati() || S, d.id) || d; await UI.salva('articoli', { ...ora, n: d.n, codice: d.codice }); } } finally { rinumerando = false; }
     return cambi.length;
   }
   function lista(el, S) {
-    rinumera(S).then((n) => n && UI.toast(`Codici GI riordinati (${n})`, 'ok'));
     const U = usi(S), riord = daRiordinare(S);
     const elenco = ordina(S, cerca(S, filtro.q));
+    // stesso codice GI su due articoli (può succedere se due dispositivi creano insieme): si sistema con un tocco
+    const perN = {}; articoli(S).filter((a) => !a.eliminato).forEach((a) => (perN[a.codice] = (perN[a.codice] || 0) + 1));
+    const doppi = Object.keys(perN).filter((k) => perN[k] > 1).sort();
     el.innerHTML = `
       <section class="cli mag">
         ${tabs('mag')}
@@ -165,11 +167,13 @@ window.MAG = (function () {
           ${puoModificare() ? '<button class="btn fab" id="btnNuovo"><span class="fab-piu">+</span><span class="fab-txt"> Nuovo articolo</span></button>' : ''}</div>
         ${riord.length ? `<details class="card mag-riord" ${riord.length <= 6 ? 'open' : ''}><summary><b>⚠️ Da riordinare (${riord.length})</b></summary>
           <div class="elenco">${riord.map((a) => riga(S, a, U)).join('')}</div></details>` : ''}
+        ${doppi.length && puoModificare() ? `<div class="card mag-doppi"><b>⚠️ Codici GI doppi:</b> ${doppi.map(esc).join(', ')} <button type="button" class="btn small" id="btnDoppi">Sistema i codici</button></div>` : ''}
         ${barraOrdine()}
         <div class="elenco">${elenco.map((a) => riga(S, a, U)).join('') || `<p class="nessuno">${articoli(S).length ? 'Nessun articolo trovato.' : 'Ancora nessun articolo. Crea il primo con «+ Nuovo articolo».'}</p>`}</div>
       </section>`;
     collegaFiltri(el); collegaOrdine(el);
     el.querySelector('#btnNuovo')?.addEventListener('click', () => modale(S, null));
+    el.querySelector('#btnDoppi')?.addEventListener('click', async () => { const n = await rinumera(App.dati() || S); UI.toast(n ? `Codici GI sistemati (${n})` : 'Questi articoli sono già usati nei documenti: cambia il codice a mano', n ? 'ok' : ''); });
     // solo Developer: esporta gli articoli per sistemarli fuori dall'app e ricaricali.
     // Al ricaricamento cambiano SOLO marca, descrizione, codice costruttore, ubicazione e note degli articoli già esistenti:
     // quantità, carichi, prezzi e documenti non si toccano; articoli nuovi o tolti nel file vengono ignorati.
@@ -252,7 +256,7 @@ window.MAG = (function () {
       const usato = (U[a.id]?.doc || []).length;
       if (!UI.conferma(`Eliminare l'articolo ${a.codice + ast(a)} · ${a.descrizione}?` + (usato ? `\n\nÈ già usato in ${usato} ${usato === 1 ? 'documento' : 'documenti'}: lì resta com'è, sparisce solo dal magazzino.` : ''))) return;
       if (usato) await UI.salva('articoli', { ...a, eliminato: true, eliminatoIl: new Date().toISOString() });
-      else { await Backend.remove('articoli', a.id); S.articoli = articoli(S).filter((x) => x.id !== a.id); }
+      else { await Backend.remove('articoli', a.id); S.articoli = articoli(S).filter((x) => x.id !== a.id); const n = await rinumera(App.dati() || S); if (n) UI.toast(`Codici GI riordinati (${n})`, 'ok'); }
       UT.registra('eliminazione', `Articolo magazzino ${a.codice} ${a.descrizione}`);
       UI.toast('Articolo eliminato', 'ok'); location.hash = '#/magazzino';
     });
