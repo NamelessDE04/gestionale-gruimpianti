@@ -251,7 +251,7 @@ window.MAG = (function () {
       campi: [
         { k: 'descrizione', label: 'Descrizione', req: true, maiuscolo: true },
         { k: 'codCostruttore', label: 'Codice costruttore', mezza: true, maiuscolo: true, placeholder: 'es. LC1D09' },
-        { k: 'ubicazione', label: 'Ubicazione', mezza: true, maiuscolo: true, placeholder: 'es. SCAFFALE 3 · CASSETTO B' },
+        { k: 'ubicazione', label: 'Ubicazione', req: true, mezza: true, maiuscolo: true, placeholder: 'es. SCAFFALE 3 · CASSETTO B' },
         { k: 'qta', label: nuovo ? 'Quantità a magazzino ora' : 'Quantità a magazzino', num: true, mezza: true },
         { k: 'qtaMin', label: 'Quantità minima (per riordinare)', num: true, mezza: true },
         { k: 'note', label: 'Note', tipo: 'textarea', maiuscolo: true, placeholder: 'es. compatibile anche con…, ordinare da…' },

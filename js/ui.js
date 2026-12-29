@@ -263,7 +263,7 @@ window.UI = (function () {
       const v = {};
       campi.forEach((c) => { if (c.tipo === 'titolo') return; if (c.tipo === 'immagine') { v[c.k] = immagini[c.k]; return; } if (c.tipo === 'sino') { v[c.k] = f[c.k].checked; return; } if (c.tipo === 'multi') { multi[c.k].leggi(); v[c.k] = multi[c.k].map((x) => x.trim()).filter(Boolean); return; } let x = f[c.k].value.trim(); if (daMaiusc(f[c.k])) x = x.toUpperCase(); v[c.k] = x; });
       const manca = campi.find((c) => c.req && !v[c.k]);
-      if (manca) { f[manca.k].focus(); return toast(`Compila «${manca.label}»`, 'err'); }
+      if (manca) { const x = f[manca.k]; x.classList.add('ora-ko'); x.addEventListener('input', () => x.classList.remove('ora-ko'), { once: true }); x.focus(); return toast(`Compila «${manca.label}»: non può restare vuoto`, 'err'); }
       const malMail = campi.find((c) => c.tipo === 'email' && v[c.k] && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v[c.k]));
       if (malMail) { f[malMail.k].focus(); return toast(`«${malMail.label}» non sembra un indirizzo valido`, 'err'); }
       try { if ((await onSalva(v)) !== false) chiudi(); } catch (er) { /* errore già mostrato */ }
