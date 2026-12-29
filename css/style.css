@@ -2360,3 +2360,12 @@ textarea.sg-dim { resize: none; overflow: hidden; min-height: 0; line-height: 1.
 .mag-marca { display: inline-block; margin-left: 8px; font-size: 11px; font-weight: 700; color: #5b6b80; background: #eef2f7; border-radius: 6px; padding: 1px 6px; vertical-align: middle; }
 .riga-main .mag-marca { align-self: flex-start; width: auto; margin: 3px 0 0; }
 .mag-doppi { background: #fff7e0; border: 1px solid #f2b705; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+/* magazzino: in blu sottolineato il dato con cui è ordinato l'elenco */
+.mag-riga .mag-cc { color: var(--navy); border-bottom: 0; }
+.mag-riga .mag-l1 { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; margin-bottom: 3px; }
+.mag-riga .mag-l1 .mag-marca { margin: 0; align-self: center; }
+.mag-riga .mag-meta { display: block; font-size: 12px; color: #6b7686; margin-top: 3px; }
+.mag-riga .mag-hl, .mag-riga .mag-cc.mag-hl { color: #1f5fbf; border-bottom: 0; text-decoration: underline; text-decoration-color: #f2b705; text-decoration-thickness: 3px; text-underline-offset: 4px; }
+.mag-riga .mag-meta .mag-hl { font-weight: 800; font-size: 13px; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.mag-riga .mag-marca.mag-hl { background: none; font-size: 13px; padding: 0; border-radius: 0; }
+.mag-riga .mag-desc.mag-hl { align-self: flex-start; }

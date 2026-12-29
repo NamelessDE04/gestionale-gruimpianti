@@ -215,10 +215,14 @@ window.MAG = (function () {
   }
   function riga(S, a, U) {
     const g = giacenza(S, a, U), basso = sottoScorta(S, a, U);
-    // nell'elenco solo codice costruttore, descrizione e pezzi a magazzino: il resto si vede aprendo l'articolo
+    // il dato con cui è ordinato l'elenco è quello in blu sottolineato
+    const hl = (k) => (ordL === k ? ' mag-hl' : '');
     return `<a class="riga mag-riga ${basso ? 'basso' : ''}" href="#/magazzino/a/${a.id}">
-      <div class="riga-main"><b class="mag-cc">${esc(codVis(a))}</b>${a.marca ? `<small class="mag-marca">${esc(a.marca)}</small>` : ''}<span class="mag-desc">${esc(a.descrizione)}</span>${a.note ? `<small class="mag-note">📝 ${esc(a.note)}</small>` : ''}</div>
-      <div class="mag-qta ${basso ? 'txt-ko' : ''}"><b>${q(g)}</b><small>a mag.</small></div>›</a>`;
+      <div class="riga-main"><span class="mag-l1"><b class="mag-cc${hl('cod')}">${esc(codVis(a))}</b>${a.marca ? `<small class="mag-marca${hl('marca')}">${esc(a.marca)}</small>` : ''}</span>
+        <span class="mag-desc${hl('nome')}">${esc(a.descrizione)}</span>
+        <small class="mag-meta"><span class="${hl('gi').trim()}">${esc(a.codice)}</span>${a.ubicazione ? ` · <span class="${hl('ubic').trim()}">📍 ${esc(a.ubicazione)}</span>` : ''}</small>
+        ${a.note ? `<small class="mag-note">📝 ${esc(a.note)}</small>` : ''}</div>
+      <div class="mag-qta ${basso ? 'txt-ko' : ''}"><b class="${hl('qta').trim()}">${q(g)}</b><small>a mag.</small></div>›</a>`;
   }
   function collegaFiltri(el) {
     el.querySelectorAll('[data-f]').forEach((x) => x.addEventListener(x.tagName === 'INPUT' ? 'input' : 'change', () => {
