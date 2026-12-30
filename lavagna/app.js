@@ -854,12 +854,19 @@ function renderPlacingBar() {
 /* ============================================================
    EDITOR DI UNA VOCE (controllo, lavoro extra, impegno)
    ============================================================ */
+/* Impegno / assenza: motivi preimpostati. Nel testo salvato: «Ferie» oppure «Ferie - nota» */
+const MOTIVI = ['Permesso retribuito', 'Permesso non retribuito', 'Ferie', 'Congedo parentale', 'Paternità'];
+function separaMotivo(t) {
+  const x = String(t || '').trim(), m = MOTIVI.find(k => x.toLowerCase() === k.toLowerCase() || x.toLowerCase().startsWith(k.toLowerCase() + ' - '));
+  return m ? { motivo: m, text: x.slice(m.length).replace(/^\s*-\s*/, '') } : { motivo: '', text: x };
+}
 function openEditor(id, opts = {}) {
   const ev = id ? eventById(id) : null;
   if (id && !ev) return;
   state.edit = ev
     ? { ...ev, staffIds: [...(ev.staffIds || [])], vehicleIds: [...vehIdsOf(ev)], text: ev.text || '', time: ev.time || '' }
     : { id: null, type: opts.type || 'extra', date: opts.date || state.selDate, clientId: '', extraClientId: '', text: '', time: '', staffIds: [], vehicleIds: [] };
+  if (state.edit.type === 'pers') Object.assign(state.edit, separaMotivo(state.edit.text));
   state.modal = 'edit';
   buildEditor();
 }
@@ -922,7 +929,7 @@ function buildEditor() {
     ? `<div class="fld"><span>Cliente</span>${clientPicker('edClient', e.clientId, 'Scegli cliente…')}</div>`
     : `<div class="ed-client"><span class="mag ${c?.color || ''}">${esc(c?.name || '?')}</span>
          </div>`);
-  const placeholder = e.type === 'check' ? 'Es. chiamare il giorno prima' : e.type === 'extra' ? 'Es. Sostituzione fune paranco' : 'Es. Luca permesso / visita medica';
+  const placeholder = e.type === 'check' ? 'Es. chiamare il giorno prima' : e.type === 'extra' ? 'Es. Sostituzione fune paranco' : (e.motivo ? 'Es. solo la mattina' : 'Es. Inventario officina, festa…');
 
   $('#modal').innerHTML = `
     <div class="sheet" role="dialog" aria-modal="true">
@@ -952,7 +959,8 @@ function buildEditor() {
             <small class="muted span-txt" id="edSpanTxt"></small>
             <label class="check-lbl small" id="edWeekendLbl"><input type="checkbox" id="edWeekend" ${e.weekend ? 'checked' : ''}> Conta anche sabato e domenica</label></div>
         </div>
-        <label class="fld"><span>${e.type === 'check' ? 'Nota (facoltativa)' : 'Descrizione'}</span>
+        ${e.type === 'pers' ? `<div class="fld"><span>Motivo</span><div class="picks">${MOTIVI.map(m => `<button type="button" class="pick mot ${e.motivo === m ? 'on' : ''}" data-action="ed-motivo" data-m="${m}" aria-pressed="${e.motivo === m}">${m}</button>`).join('')}</div></div>` : ''}
+        <label class="fld"><span>${e.type === 'check' || (e.type === 'pers' && e.motivo) ? 'Nota (facoltativa)' : e.type === 'pers' ? 'Oppure scrivi tu' : 'Descrizione'}</span>
           <input id="edText" value="${esc(e.text)}" placeholder="${placeholder}"></label>
         <div class="fld"><span>${e.type === 'pers' ? 'Persona' : 'Chi va'}</span><div class="picks">${staffPicks}</div></div>
         ${e.type !== 'pers' ? `<div class="fld"><span>Mezzo</span><div class="picks">${vehPicks}</div></div>` : ''}
@@ -998,10 +1006,12 @@ function saveEditor() {
   syncEdit();
   const e = state.edit;
   if (e.type === 'check' && !clientById(e.clientId)) { toast('Scegli un cliente'); return; }
-  if (e.type !== 'check' && !e.text.trim()) { toast('Scrivi una descrizione'); $('#edText').focus(); return; }
+  const motivo = e.type === 'pers' ? e.motivo || '' : '';
+  if (motivo && !e.staffIds.filter(staffById).length) { toast('Scegli la persona'); return; }
+  if (e.type !== 'check' && !motivo && !e.text.trim()) { toast(e.type === 'pers' ? 'Scegli un motivo o scrivi una descrizione' : 'Scrivi una descrizione'); $('#edText').focus(); return; }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(e.date)) { toast('Data non valida'); return; }
   const obj = {
-    id: e.id || uid(), type: e.type, date: e.date, time: e.time || '', text: e.text.trim(),
+    id: e.id || uid(), type: e.type, date: e.date, time: e.time || '', text: [motivo, e.text.trim()].filter(Boolean).join(' - '),
     days: e.days || 1, weekend: !!e.weekend,
     staffIds: e.staffIds.filter(staffById),
     vehicleIds: e.type === 'pers' ? [] : e.vehicleIds.filter(vehicleById),
@@ -1646,6 +1656,7 @@ function handleAction(act, el) {
 
     /* voci */
     case 'new': state.addOpen = false; openEditor(null, { type: el.dataset.type, date: state.selDate }); break;
+    case 'ed-motivo': syncEdit(); state.edit.motivo = state.edit.motivo === el.dataset.m ? '' : el.dataset.m; buildEditor(); break;
     case 'ed-type': syncEdit(); state.edit.type = el.dataset.type; buildEditor(); break;
     case 'ed-unsigned': syncEdit(); state.edit.unsigned = !state.edit.unsigned; buildEditor(); break;
     case 'unsigned': openUnsigned(); break;

@@ -744,3 +744,4 @@ body.dragging .panel.drawer{outline:2px dashed #c3cedc;outline-offset:-6px}
 .rp-head{margin-bottom:2mm}
 .grid .who span{white-space:normal;overflow:visible}
 .grid .note,.grid .mnote{hyphens:manual}
+.pick.mot.on{background:var(--ink);border-color:var(--ink);color:#fff}
