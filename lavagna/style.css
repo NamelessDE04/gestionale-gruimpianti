@@ -693,3 +693,54 @@ body.dragging .panel.drawer{outline:2px dashed #c3cedc;outline-offset:-6px}
 .rp-reg-t td{overflow-wrap:anywhere;padding-top:1.6mm;padding-bottom:1.6mm;height:10mm;box-sizing:border-box}
 .rp-reg-t td.note{border-left:.25mm solid #c3cad3;border-right:.25mm solid #c3cad3}
 .rp-reg-t td.st,.rp-reg-t td.vh{white-space:pre-line}
+
+/* ============================================================
+   v49 · sabato e domenica più stretti, testo intero, mese a colpo d'occhio sul telefono, vista settimana
+   ============================================================ */
+.grid{grid-template-columns:repeat(5,minmax(0,1fr)) repeat(2,minmax(0,.72fr))}
+.grid .note{display:block;-webkit-line-clamp:unset;overflow:visible;overflow-wrap:anywhere;word-break:normal;hyphens:auto}
+.board-bar .bar-l{flex-wrap:wrap}
+.b-piu{color:var(--pen-red);font-weight:900}
+.breve{width:100%;min-width:0;cursor:pointer}
+.breve .b-ora{display:block;font-size:9px;font-weight:700;color:var(--ink);line-height:1.1}
+.breve .b-riga{display:flex;align-items:center;gap:2px;min-width:0;max-width:100%}
+.breve .b-txt{font-size:12px;line-height:1.25;white-space:nowrap}
+.breve .b-txt.extra{color:var(--pen-red);font-weight:800}
+.breve .b-txt.pers{color:var(--pen-black)}
+.breve .b-piu{font-size:11px;line-height:1}
+.breve .head-row>.b-riga{flex:0 0 auto}
+.breve .tail{min-width:4px;margin-left:2px}
+@media (max-width:600px){
+  .items{gap:4px}
+  .cell .breve .mag{font-size:10.5px;padding:2px 4px;border-radius:4px;width:auto;flex:none;overflow:visible;text-overflow:clip}
+}
+/* settimana */
+.week{display:flex;flex-direction:column;gap:8px}
+.w-day{display:flex;gap:10px;border:1px solid var(--line);border-radius:12px;padding:10px;background:#fff;cursor:pointer}
+.w-day.we{background:#f7f8fa}
+.w-day.today{border:2px solid var(--accent)}
+.w-day.placing{background:#f6f9ff}
+.w-day.over{background:#e6effd;box-shadow:inset 0 0 0 2px var(--accent)}
+.w-day.vuoto{padding-top:6px;padding-bottom:6px;align-items:center}
+.w-day>header{flex:0 0 40px;text-align:center;color:var(--muted);font-size:12px;font-weight:700;text-transform:uppercase;line-height:1.2}
+.w-day>header b{display:block;font-size:22px;color:var(--ink)}
+.w-day.today>header b{color:var(--accent)}
+.w-voci{flex:1;min-width:0;display:flex;flex-direction:column;gap:7px}
+.w-it{border-left:4px solid var(--lc,#9aa6b2);padding:2px 0 2px 9px;min-width:0;display:flex;flex-direction:column;gap:2px}
+.w-it.is-cont{opacity:.75}
+.w-top{display:flex;flex-wrap:wrap;align-items:center;gap:2px 7px;min-width:0}
+.w-top .note{display:block;-webkit-line-clamp:unset;overflow:visible;font-size:15px;overflow-wrap:anywhere;word-break:normal;flex:0 1 auto;min-width:0}
+.w-top .mag{font-size:13px;padding:3px 8px}
+.w-top .mnote{font-size:14px;overflow-wrap:anywhere}
+.w-ora{font-size:14px}
+.w-who{display:flex;flex-wrap:wrap;gap:0 10px;font-size:13px;font-weight:600}
+.w-who .st{color:#1f5fbf}.w-who .vh{color:#1b8a4b}
+.w-dur{color:var(--muted);font-size:12px}
+/* stampa: fine settimana stretto, testo intero */
+.rp-grid{grid-template-columns:repeat(5,minmax(0,1fr)) repeat(2,minmax(0,.6fr))}
+.rp-grid .rp-dow{font-size:7pt;padding:.8mm}
+.rp-grid .rp-mag{white-space:normal;overflow:visible;overflow-wrap:anywhere}
+.rp-grid .rp-cont{margin-top:.15mm;margin-bottom:.1mm}
+.rp-head{margin-bottom:2mm}
+.grid .who span{white-space:normal;overflow:visible}
+.grid .note,.grid .mnote{hyphens:manual}

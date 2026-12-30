@@ -455,7 +455,7 @@ function subscribeMonth() {
   if (!dataStarted) return;
   // si parte un mese prima per vedere anche i lavori iniziati il mese precedente che proseguono
   const s = addDays(isoDate(state.year, state.month, 1), -MAX_DAYS - 10);
-  const e = isoDate(state.year, state.month, 31);
+  const e = addDays(toIso(new Date(state.year, state.month + 1, 0)), 7);   // +7: la settimana a cavallo del mese dopo
   unsubEvents = db.subscribeEvents(s, e, list => { state.events = list; render(); });
 }
 function syncMonthToSel() {
@@ -473,9 +473,10 @@ function shiftMonth(d) {
   subscribeMonth(); render();
 }
 function setView(v) {
+  if (v === 'day' && state.view !== 'day') state.daDove = state.view;   // dal giorno si torna alla vista di prima (mese o settimana)
   state.view = v;
   state.addOpen = false;
-  if (v === 'day') {
+  if (v !== 'month') {
     const dt = parseIso(state.selDate);
     if (dt.getFullYear() !== state.year || dt.getMonth() !== state.month) {
       const t = new Date();
@@ -511,7 +512,7 @@ function render() {
   const isMonth = state.view === 'month';
   $('#grid').hidden = !isMonth;
   $('#dayView').hidden = isMonth;
-  if (isMonth) renderGrid(); else renderDay();
+  if (isMonth) renderGrid(); else if (state.view === 'week') renderWeek(); else renderDay();
   renderPlacingBar();
   if (state.modal === 'anag') renderAnagList();
   if (state.modal === 'client') renderClientSheet();
@@ -524,7 +525,7 @@ function render() {
    posizionamento → dalla vista giorno torna al mese → esce.
    ============================================================ */
 let ignorePop = false;
-const isDeep = () => !!(state.info || state.menuOpen || state.addOpen || state.modal || state.drawerOpen || state.placing || state.view === 'day');
+const isDeep = () => !!(state.info || state.menuOpen || state.addOpen || state.modal || state.drawerOpen || state.placing || state.view !== 'month');
 function syncHistory() {
   const has = !!(history.state && history.state.lavagna);
   if (isDeep() && !has) history.pushState({ lavagna: 1 }, '');
@@ -540,12 +541,16 @@ function stepBack() {
   else if (state.modal) closeModal();
   else if (state.drawerOpen) state.drawerOpen = false;
   else if (state.placing) state.placing = null;
-  else if (state.view === 'day') state.view = 'month';
+  else if (state.view === 'day') state.view = state.daDove === 'week' ? 'week' : 'month';
+  else if (state.view === 'week') state.view = 'month';
   render();
 }
 function renderHeader() {
   if (state.view === 'month') {
     $('#monthLabel').textContent = `${MESI[state.month]} ${state.year}`;
+  } else if (state.view === 'week') {
+    const a = parseIso(lunediDi(state.selDate)), b = parseIso(addDays(lunediDi(state.selDate), 6)), mm = x => MESI[x.getMonth()].slice(0, 3);
+    $('#monthLabel').textContent = a.getMonth() === b.getMonth() ? `${a.getDate()} – ${b.getDate()} ${mm(b)} ${b.getFullYear()}` : `${a.getDate()} ${mm(a)} – ${b.getDate()} ${mm(b)}`;
   } else {
     const dt = parseIso(state.selDate);
     $('#monthLabel').textContent = `${GG[(dt.getDay() + 6) % 7]} ${dt.getDate()} ${MESI[dt.getMonth()].slice(0, 3)} ${dt.getFullYear()}`;
@@ -553,9 +558,13 @@ function renderHeader() {
   const col = coloreDelMese(state.month);
   const magBtn = `<button class="btn mag-btn" data-action="drawer">Magneti${state.dueCount ? ` <span class="badge">${state.dueCount}</span>` : ''}</button>`;
   const info = t => `<button class="info-btn" data-action="info" data-topic="${t}" aria-label="Informazioni">i</button>`;
-  if (state.view === 'month') {
+  if (state.view !== 'day') {
     $('#boardBar').innerHTML = `
       <div class="bar-l"><span class="muted">Controlli del mese:</span> <span class="tag ${col}">${COLORI[col].nome}</span></div>
+      <div class="seg" role="tablist">
+        <button class="seg-btn ${state.view === 'month' ? 'on' : ''}" data-action="vista" data-v="month">Mese</button>
+        <button class="seg-btn ${state.view === 'week' ? 'on' : ''}" data-action="vista" data-v="week">Settimana</button>
+      </div>
       <div class="bar-r">${magBtn}${info('month')}</div>`;
   } else {
     const add = `<div class="pop-wrap"><button class="btn primary" data-action="add">+ Aggiungi</button>
@@ -565,15 +574,16 @@ function renderHeader() {
         <button data-action="new" data-type="pers"><i class="ink-dot"></i>Impegno / assenza</button>
       </div>` : ''}</div>`;
     $('#boardBar').innerHTML = `
-      <div class="bar-l"><button class="btn ghost" data-action="to-month">‹ Mese</button></div>
+      <div class="bar-l"><button class="btn ghost" data-action="to-month">‹ ${state.daDove === 'week' ? 'Settimana' : 'Mese'}</button></div>
       <div class="seg" role="tablist">
         <button class="seg-btn ${state.dayMode === 'box' ? 'on' : ''}" data-action="daymode" data-mode="box">Casella</button>
         <button class="seg-btn ${state.dayMode === 'list' ? 'on' : ''}" data-action="daymode" data-mode="list">Elenco</button>
       </div>
       <div class="bar-r">${add}${magBtn}${info('day')}</div>`;
   }
-  $('#prevBtn').setAttribute('aria-label', state.view === 'month' ? 'Mese precedente' : 'Giorno precedente');
-  $('#nextBtn').setAttribute('aria-label', state.view === 'month' ? 'Mese successivo' : 'Giorno successivo');
+  const cosa = { month: ['Mese precedente', 'Mese successivo'], week: ['Settimana precedente', 'Settimana successiva'], day: ['Giorno precedente', 'Giorno successivo'] }[state.view];
+  $('#prevBtn').setAttribute('aria-label', cosa[0]);
+  $('#nextBtn').setAttribute('aria-label', cosa[1]);
 }
 
 function magPanel(c) {
@@ -618,6 +628,32 @@ function renderPanel() {
     ${others.length ? `<details><summary>Altri clienti (${others.length})</summary><div class="mags">${others.map(magPanel).join('')}</div></details>` : ''}`;
 }
 
+const lunediDi = d => addDays(d, -((parseIso(d).getDay() + 6) % 7));
+// nella griglia (e in stampa) i lavori di più giorni vanno in cima: così le frecce non lasciano buchi sotto
+const freccePrima = l => [...l.filter(e => (+e.days || 1) > 1), ...l.filter(e => !((+e.days || 1) > 1))];
+/* telefono, vista mese: solo la sigla del cliente (o la prima parola) e l'ora; il testo intero è nel giorno e nella settimana */
+const TEL = window.matchMedia('(max-width:600px)');
+TEL.addEventListener?.('change', () => { if (state.view === 'month') render(); });
+const primaParola = t => { const w = String(t || '').trim().split(/[\s,;:·]+/)[0] || ''; return w.replace(/[-–.]+$/, '') || w; };
+function itemBreve(e) {
+  const multi = (+e.days || 1) > 1, ora = e.time ? `<small class="b-ora">${esc(e.time)}</small>` : '';
+  const x = extraCli(e), c = e.type === 'check' ? clientById(e.clientId) : null;
+  const nome = c ? `<span class="mag ${c.color}">${esc(c.name)}</span>${e.text ? '<b class="b-piu">+</b>' : ''}`
+    : `<span class="b-txt ${e.type}">${esc(x ? x.name : primaParola(e.text))}</span>`;
+  const riga = `<div class="b-riga">${nome}${astHtml(e)}</div>`;
+  return `<div class="it breve ${multi ? 'multi' : ''}" data-ev="${e.id}" title="${esc(evLabel(e))}">${ora}${multi
+    ? `<div class="head-row" data-origin="${e.id}">${riga}<span class="tail ${lineCls(e)}"></span></div>` : riga}</div>`;
+}
+/* le parole lunghe (es. INVENTARIO) si stringono finché stanno nella casella, senza essere tagliate */
+function stringiBrevi() {
+  $('#grid').querySelectorAll('.breve .b-txt,.breve .mag').forEach(x => {
+    x.style.fontSize = ''; x.style.letterSpacing = '';
+    const box = x.closest('.items'); let px = parseFloat(getComputedStyle(x).fontSize);
+    const lim = () => box.getBoundingClientRect().right - (x.closest('.multi') ? 7 : 0);
+    while (px > 6.5 && x.getBoundingClientRect().right > lim() + .5) { px -= .5; x.style.fontSize = px + 'px'; x.style.letterSpacing = '-.02em'; }
+  });
+}
+
 function whoHtml(e) {
   const st = staffNames(e), vh = vehicleName(e);
   if (!st && !vh) return '';
@@ -660,11 +696,11 @@ function renderGrid() {
     const date = isoDate(y, m, d);
     h += `<div class="cell ${i % 7 > 4 ? 'we' : ''} ${date === today ? 'today' : ''} ${state.placing ? 'placing' : ''}" data-date="${date}">
       <div class="num">${d}</div>
-      <div class="items">${contOn(date).map(x => contHtml(x)).join('')}${eventsOn(date).map(itemHtml).join('')}</div>
+      <div class="items">${contOn(date).map(x => contHtml(x)).join('')}${freccePrima(eventsOn(date)).map(TEL.matches ? itemBreve : itemHtml).join('')}</div>
     </div>`;
   }
   $('#grid').innerHTML = h;
-  requestAnimationFrame(() => alignArrows($('#grid'), '.cell', '.cont'));
+  requestAnimationFrame(() => { if (TEL.matches) stringiBrevi(); alignArrows($('#grid'), '.cell', '.cont'); });
 }
 
 /* Allinea le frecce: nella stessa settimana la freccia sta sempre alla stessa
@@ -780,6 +816,30 @@ function renderDay() {
       </div>`;
   }
   state.zoomFrom = null;   // l'animazione si fa solo all'apertura
+}
+
+/* ---------------- Vista settimana: un giorno sotto l'altro, testo intero ---------------- */
+function renderWeek() {
+  const lun = lunediDi(state.selDate), oggi = todayIso();
+  const voce = (e, cont) => {
+    const c = e.type === 'check' ? clientById(e.clientId) : null, sp = spanDates(e);
+    const st = staffNames(e), vh = vehicleName(e), ora = e.time && !cont ? `<b class="w-ora">${esc(e.time)}</b> ` : '';
+    return `<div class="w-it ${lineCls(e)} ${cont ? 'is-cont' : ''}" data-ev="${e.id}" ${cont ? '' : 'draggable="true"'}>
+      <div class="w-top">${c ? ora : ''}${c
+        ? `<span class="mag ${c.color}">${esc(c.name)}</span>${astHtml(e)}${e.text ? `<span class="mnote">${esc(noteTxt(e.text))}</span>` : ''}`
+        : `<span class="note ${e.type}">${ora}${notaHtml(e)}${astHtml(e)}</span>`}</div>
+      ${st || vh ? `<div class="w-who">${st ? `<span class="st">${esc(st)}</span>` : ''}${vh ? `<span class="vh">${esc(vh)}</span>` : ''}</div>` : ''}
+      ${sp.length > 1 ? `<small class="w-dur">→ ${cont ? `giorno ${cont.i + 1} di ${cont.n}, dal ${fmtShort(e.date)}` : `${sp.length} giorni, fino al ${fmtShort(sp[sp.length - 1])}`}</small>` : ''}
+    </div>`;
+  };
+  let h = '';
+  for (let k = 0; k < 7; k++) {
+    const d = addDays(lun, k), dt = parseIso(d);
+    const voci = contOn(d).map(x => voce(x.e, x)).join('') + eventsOn(d).map(e => voce(e)).join('');
+    h += `<section class="w-day ${k > 4 ? 'we' : ''} ${d === oggi ? 'today' : ''} ${voci ? '' : 'vuoto'} ${state.placing ? 'placing' : ''}" data-date="${d}">
+      <header><span>${GG[k]}</span><b>${dt.getDate()}</b></header><div class="w-voci">${voci || '<span class="muted">—</span>'}</div></section>`;
+  }
+  $('#dayView').innerHTML = `<div class="week">${h}</div>`;
 }
 
 function renderPlacingBar() {
@@ -1129,14 +1189,16 @@ function buildReport() {
   const days = new Date(y, m + 1, 0).getDate();
   const off = (new Date(y, m, 1).getDay() + 6) % 7;
   const weeks = Math.ceil((off + days) / 7);
+  const rows = monthRows();   // prepara anche le sigle dei tecnici
+  const sigleDi = e => (e.staffIds || []).map(id => SIGLE[id]).filter(Boolean).join(', ');
 
   let cells = GG.map(g => `<div class="rp-dow">${g}</div>`).join('');
   for (let i = 0; i < weeks * 7; i++) {
     const d = i - off + 1;
     if (d < 1 || d > days) { cells += '<div class="rp-cell blank"></div>'; continue; }
     const conts = contOn(isoDate(y, m, d)).map(x => contHtml(x, 'rp-cont')).join('');
-    const items = conts + eventsOn(isoDate(y, m, d)).map(e => {
-      const who = [staffNames(e) && `<span class="st">${esc(staffNames(e))}</span>`, vehicleName(e) && `<span class="vh">${esc(vehicleName(e))}</span>`].filter(Boolean).join(' ');
+    const items = conts + freccePrima(eventsOn(isoDate(y, m, d))).map(e => {
+      const who = [sigleDi(e) && `<span class="st">${esc(sigleDi(e))}</span>`, vehicleShort(e) && `<span class="vh">${esc(vehicleShort(e).replace(/\n/g, ', '))}</span>`].filter(Boolean).join(' ');
       const head = e.type === 'check'
         ? `<div class="rp-magline"><div class="rp-mag ${clientById(e.clientId).color} done">${e.time ? esc(e.time) + ' ' : ''}${esc(clientById(e.clientId).name)}</div>${astHtml(e)}${e.text && !((+e.days || 1) > 1) ? `<span class="rp-mnote">${esc(noteTxt(e.text))}</span>` : ''}</div>`
         : `<div class="rp-note ${e.type}">${e.time ? `<b>${esc(e.time)}</b> ` : ''}${notaHtml(e)}${astHtml(e)}</div>`;
@@ -1154,7 +1216,6 @@ function buildReport() {
   const nonPian = due.filter(c => !checks.some(e => e.clientId === c.id));
   const names = a => a.length ? a.map(c => esc(c.name)).join(', ') : '—';
 
-  const rows = monthRows();
   const tbody = rows.length ? rows.map(r => `<tr class="t-${r.e.type}">
       <td>${r.data}</td><td>${r.giorno}</td><td>${esc(r.tipo)}</td><td>${esc(r.descr)}</td><td class="note">&nbsp;</td><td>${esc(r.ora)}</td>
       <td class="st" title="${esc(r.tecnici)}">${esc(r.sigle)}</td><td class="vh">${esc(r.mezzoCorto)}</td></tr>`).join('')
@@ -1170,6 +1231,7 @@ function buildReport() {
         <div class="rp-title"><img class="rp-logo" src="logo.png" alt=""><div>
           <h1>Lavagna Officina · ${MESI[m]} ${y}</h1>
           <p>Controlli del mese: clienti <b>${COLORI[col].nome.toLowerCase()}</b> (${COLORI[col].mese}) · Stampato il ${gen}</p>
+          ${presenti.length ? `<p>${presenti.map(s => `<b class="st">${esc(SIGLE[s.id])}</b> ${esc(s.name)}`).join(' · ')}</p>` : ''}
         </div></div>
         <div class="rp-legend">
           <span class="rp-note extra">Lavoro extra</span>
@@ -1198,16 +1260,17 @@ function buildReport() {
 /* PDF del mese già in A4 orizzontale: la pagina viene "fotografata" e messa in un PDF
    (così non dipende da come il browser imposta la stampa: verticale, margini, scala…) */
 const MMPX = 96 / 25.4;
-/* il mese deve stare tutto nel foglio: se le caselle piene allungano le righe e le ultime settimane
-   escono dal foglio, rimpicciolisco il testo un poco alla volta finché ci sta (sotto i 4pt non scendo) */
+/* il mese deve stare SEMPRE tutto nel foglio: parto dal testo più grande e scendo finché ci sta.
+   La misura si fa DOPO aver allineato le frecce, perché le frecce allungano le caselle. */
 function fitLavagna(root) {
   root.querySelectorAll('.rp-cal .rp-grid').forEach(g => {
-    let pt = 6.5;
-    g.style.setProperty('--rpf', pt + 'pt');
-    const fuori = () => g.scrollHeight > g.clientHeight + 1;
-    while (fuori() && pt > 4) { pt = Math.round((pt - .25) * 100) / 100; g.style.setProperty('--rpf', pt + 'pt'); }
-    // se ancora non ci sta, tolgo gli spazi tra le righe
-    if (fuori()) g.classList.add('stretta');
+    g.classList.remove('stretta');
+    const prova = pt => { g.style.setProperty('--rpf', pt + 'pt'); alignArrows(g, '.rp-cell', '.rp-cont'); return g.scrollHeight <= g.clientHeight + 1; };
+    let pt = 8.5;
+    while (!prova(pt) && pt > 5) pt -= .25;
+    if (prova(pt)) return;
+    g.classList.add('stretta');   // mese pienissimo: tolgo gli spazi e, se serve, scendo ancora
+    while (!prova(pt) && pt > 3) pt -= .25;
   });
 }
 function impagina(box) {
@@ -1215,7 +1278,6 @@ function impagina(box) {
   const pagine = [...box.querySelectorAll('.rp-page')];
   pagine.forEach(p => p.classList.add('pdf'));
   fitLavagna(box);
-  alignArrows(box, '.rp-cell', '.rp-cont');
   // il registro può essere lungo: lo divido in più fogli orizzontali senza tagliare le righe
   const reg = box.querySelector('.rp-reg');
   if (reg) {
@@ -1266,7 +1328,6 @@ async function exportPdf() {
   await Promise.all([...pa.querySelectorAll('img')].map(i => (i.decode ? i.decode() : Promise.resolve()).catch(() => {})));
   pa.style.cssText = 'display:block;position:absolute;left:-10000px;top:0';
   fitLavagna(pa);
-  alignArrows(pa, '.rp-cell', '.rp-cont');
   pa.style.cssText = '';
   if (!document.getElementById('pageLandscape')) {
     const st = document.createElement('style');
@@ -1463,6 +1524,7 @@ function renderUnsignedList() {
    ============================================================ */
 const INFO = {
   month: ['Come si legge la lavagna', `
+    <p><b>Mese</b> è il colpo d'occhio: sul telefono vedi la sigla del cliente e l'ora (il <b class="b-piu">+</b> rosso dice che c'è una nota). <b>Settimana</b> mostra i giorni uno sotto l'altro con il testo intero, chi va e con quale mezzo.</p>
     <p><b>Tocca un giorno</b> per vederlo ingrandito. Da lì puoi aggiungere controlli, lavori e impegni.</p>
     <p><b>Magneti:</b> apri “Magneti” per vedere i clienti da controllare nel mese e posizionarli sui giorni.</p>
     <ul class="legend">
@@ -1545,14 +1607,15 @@ function handleAction(act, el) {
   switch (act) {
     case 'prev':
       if (state.view === 'month') shiftMonth(-1);
-      else { state.selDate = addDays(state.selDate, -1); syncMonthToSel(); render(); }
+      else { state.selDate = addDays(state.selDate, state.view === 'week' ? -7 : -1); syncMonthToSel(); render(); }
       break;
     case 'next':
       if (state.view === 'month') shiftMonth(1);
-      else { state.selDate = addDays(state.selDate, 1); syncMonthToSel(); render(); }
+      else { state.selDate = addDays(state.selDate, state.view === 'week' ? 7 : 1); syncMonthToSel(); render(); }
       break;
     case 'today': state.selDate = todayIso(); syncMonthToSel(); render(); break;
-    case 'to-month': setView('month'); break;
+    case 'to-month': setView(state.daDove === 'week' ? 'week' : 'month'); break;
+    case 'vista': if (el.dataset.v !== state.view) { setView(el.dataset.v); window.scrollTo({ top: 0 }); } break;
     case 'daymode': setDayMode(el.dataset.mode); break;
     case 'menu': state.menuOpen = !state.menuOpen; state.addOpen = false; render(); break;
     case 'add': state.addOpen = !state.addOpen; render(); break;
@@ -1708,7 +1771,9 @@ document.addEventListener('click', e => {
   const ev = e.target.closest('#grid [data-ev], #dayView [data-ev]');
   if (ev) { openEditor(ev.dataset.ev); return; }
   const cell = e.target.closest('#grid .cell[data-date]');
-  if (cell) goDay(cell.dataset.date, cell);
+  if (cell) { goDay(cell.dataset.date, cell); return; }
+  const wd = e.target.closest('#dayView .w-day[data-date]');
+  if (wd) goDay(wd.dataset.date);
 });
 
 document.addEventListener('submit', e => {
