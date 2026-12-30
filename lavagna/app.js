@@ -1779,7 +1779,8 @@ document.addEventListener('click', e => {
     if (c) toast(`${c.name} posizionato il ${fmtShort(target.dataset.date)}`);
     return;
   }
-  const ev = e.target.closest('#grid [data-ev], #dayView [data-ev]');
+  // nel mese ogni tocco apre il giorno; la voce si modifica dal giorno (o dalla settimana)
+  const ev = e.target.closest('#dayView [data-ev]');
   if (ev) { openEditor(ev.dataset.ev); return; }
   const cell = e.target.closest('#grid .cell[data-date]');
   if (cell) { goDay(cell.dataset.date, cell); return; }
